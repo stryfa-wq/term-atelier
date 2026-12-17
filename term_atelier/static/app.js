@@ -975,6 +975,8 @@
 
     const sourceSelect = el('select', { onchange: (e) => { t.source = e.target.value; refreshModelTag(); updatePaneFonts(); } }, langOptions(t.source));
     const targetSelect = el('select', { onchange: (e) => { t.target = e.target.value; refreshModelTag(); updatePaneFonts(); } }, langOptions(t.target));
+    autosizeSelect(sourceSelect);
+    autosizeSelect(targetSelect);
     const personaSelect = el('select', { class: 'input', onchange: (e) => { t.persona = e.target.value; } },
       el('option', { value: '' }, '自动选择（按品牌/版本/语言对匹配）'),
       state.personas.map((persona) => el('option', {
@@ -1124,27 +1126,29 @@
       el('span', { class: 'pane-lang' }, '源语言', sourceSelect),
       el('span', { class: 'ta-arrow' }, '→'),
       el('span', { class: 'pane-lang' }, '目标语言', targetSelect));
+    const modelSelect = el('select', {
+      id: 'model-select',
+      onchange: async (e) => {
+        const id = e.target.value;
+        try {
+          if (id) await api(`/api/models/${encodeURIComponent(id)}/activate`, { method: 'POST' });
+          else await api('/api/models/deactivate', { method: 'POST' });
+          await refreshModels();
+          await refreshOverview();
+          renderView();
+          toast(`已切换到：${currentModelLabel()}`);
+        } catch (error) { toast(error.message, true); }
+      },
+    },
+      el('option', { value: '', selected: !state.activeModel }, '自动路由 / 探测'),
+      state.models.map((m) => el('option', { value: m.id, selected: m.id === state.activeModel },
+        `${m.name || m.model} · ${m.model}`))
+    );
+    autosizeSelect(modelSelect);
     const foldRight = el('span', { class: 'ta-fold' },
       el('label', { class: 'model-pick' },
         el('span', { class: 'small muted' }, '模型'),
-        el('select', {
-          id: 'model-select',
-          onchange: async (e) => {
-            const id = e.target.value;
-            try {
-              if (id) await api(`/api/models/${encodeURIComponent(id)}/activate`, { method: 'POST' });
-              else await api('/api/models/deactivate', { method: 'POST' });
-              await refreshModels();
-              await refreshOverview();
-              renderView();
-              toast(`已切换到：${currentModelLabel()}`);
-            } catch (error) { toast(error.message, true); }
-          },
-        },
-          el('option', { value: '', selected: !state.activeModel }, '自动路由 / 探测'),
-          state.models.map((m) => el('option', { value: m.id, selected: m.id === state.activeModel },
-            `${m.name || m.model} · ${m.model}`))
-        )
+        modelSelect
       ),
       el('span', { class: 'tag neutral', id: 'current-model-tag', title: '当前使用的模型' }, currentModelLabel()),
       el('span', { class: 'small muted', title: '当前工作范围（产品 · 版本 · 项目）' }, scopeLabel()));
@@ -3453,3 +3457,23 @@
     copy: ['M9 9h11v11a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2V11', 'M15 5H5a2 2 0 0 0-2 2v10'],
     paste: ['M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2', 'M9 2h6v4H9z'],
   };
+  // select 宽度自适应当前选中项文字：原生 select 按最长选项占宽，选中短项会留大片空白。
+  function autosizeSelect(select, extra = 22) {
+    const measure = document.createElement('span');
+    measure.style.cssText = 'position:absolute;left:-9999px;top:0;white-space:pre;visibility:hidden;';
+    const apply = () => {
+      const cs = getComputedStyle(select);
+      measure.style.fontFamily = cs.fontFamily;
+      measure.style.fontSize = cs.fontSize;
+      measure.style.fontWeight = cs.fontWeight;
+      measure.style.letterSpacing = cs.letterSpacing;
+      measure.textContent = select.options[select.selectedIndex]?.text || '';
+      document.body.appendChild(measure);
+      const w = Math.ceil(measure.getBoundingClientRect().width);
+      measure.remove();
+      select.style.width = `${Math.max(28, w + extra)}px`;
+    };
+    select.addEventListener('change', apply);
+    requestAnimationFrame(apply); // 等入 DOM、样式生效后再量
+    return apply;
+  }

@@ -372,7 +372,7 @@ table.data tr:hover td { background: rgba(31, 92, 85, .035); }
 }
 .pane-lang select {
   border: 0; background: transparent; padding: 0 2px; outline: none; cursor: pointer;
-  font-size: 12px; font-weight: 400; color: var(--ink); max-width: 240px;
+  font-size: 12px; font-weight: 400; color: var(--ink); max-width: 340px;
 }
 .pane-lang select:hover, .model-pick select:hover { color: var(--teal); }
 .agent-topline .ta-arrow { color: var(--ink-3); font-size: 13px; }
@@ -686,7 +686,7 @@ textarea.agent-input::placeholder { font-size: 12.5px; line-height: 1.7; color: 
 .model-pick .small { font-family: var(--mono); font-size: 10px; letter-spacing: .12em; }
 .model-pick select {
   border: 0; background: transparent; padding: 0 4px; outline: none; cursor: pointer;
-  font-size: 12px; font-weight: 400; color: var(--ink); max-width: 220px;
+  font-size: 12px; font-weight: 400; color: var(--ink); max-width: 420px;
 }
 @media (max-width: 640px) { .model-pick select { max-width: 150px; } }
 
