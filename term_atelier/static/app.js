@@ -1375,6 +1375,11 @@
         }
       },
     });
+    // 语言对与即时翻译共用（同一份 ta.pref_src / ta.pref_dst）
+    const sourceSelect = el('select', { onchange: (e) => { t.source = e.target.value; savePref({ source: t.source }); updatePrefLine(); refreshGlossary(); } }, langOptions(t.source));
+    const targetSelect = el('select', { onchange: (e) => { t.target = e.target.value; savePref({ target: t.target }); updatePrefLine(); refreshGlossary(); } }, langOptions(t.target));
+    autosizeSelect(sourceSelect);
+    autosizeSelect(targetSelect);
     const paste = el('textarea', { class: 'input', rows: 10, style: 'font-size:13px;line-height:1.6', placeholder: '或直接粘贴全文（Markdown / 纯文本）' });
     paste.addEventListener('input', () => refresh(false));
     const runBtn = el('button', { class: 'btn primary', disabled: true }, '开始翻译');
@@ -1720,20 +1725,34 @@
       runBtn.disabled = true;
     };
     activeActions().replaceChildren(runBtn, exportBtn, newDocBtn);
-    const prefBits = [
-      `${t.source} → ${t.target}`,
-      `范围 ${scopeLabel()}`,
-      `人设 ${t.persona ? '指定' : '自动'}`,
-      `润色原文 ${t.polish ? '开' : '关'}`,
-      `深度校订 ${t.deep !== false ? '开' : '关'}`,
-    ];
-    if (t.domain.trim()) prefBits.splice(2, 0, `业务域 ${t.domain.trim()}`);
+    const prefLine = el('p', { class: 'small muted', style: 'margin:0' });
+    function updatePrefLine() {
+      const bits = [
+        `${t.source} → ${t.target}`,
+        `范围 ${scopeLabel()}`,
+        `人设 ${t.persona ? '指定' : '自动'}`,
+        `润色原文 ${t.polish ? '开' : '关'}`,
+        `深度校订 ${t.deep !== false ? '开' : '关'}`,
+      ];
+      if (t.domain.trim()) bits.splice(2, 0, `业务域 ${t.domain.trim()}`);
+      prefLine.textContent = `当前：${bits.join(' · ')}（在「01 即时翻译」的翻译偏好中修改）`;
+    }
+    updatePrefLine();
     activeView().replaceChildren(
       el('div', { class: 'card stack' },
         el('div', { class: 'row', style: 'align-items:flex-end;gap:10px;flex-wrap:wrap' },
           el('label', { class: 'field', style: 'flex:1 1 320px' }, el('span', { class: 'lbl', title: '支持 txt / md / docx / pdf / xlsx / pptx / html / csv' }, '上传文档'), fileInput),
           el('p', { class: 'small muted', style: 'margin:0;flex:1 1 260px' }, '设置与即时翻译共用。')),
-        el('p', { class: 'small muted', style: 'margin:0' }, `当前：${prefBits.join(' · ')}（在「01 即时翻译」的翻译偏好中修改）`),
+        el('div', { class: 'row', style: 'align-items:flex-end;gap:8px;flex-wrap:wrap' },
+          el('label', { class: 'field', style: 'flex:0 1 190px' }, el('span', { class: 'lbl' }, '源语言'), sourceSelect),
+          el('button', { class: 'btn sm ghost', title: '交换语言', style: 'margin-bottom:2px', onclick: () => {
+            const tmp = t.source; t.source = t.target; t.target = tmp;
+            savePref({ source: t.source, target: t.target });
+            sourceSelect.value = t.source; targetSelect.value = t.target;
+            updatePrefLine(); refreshGlossary();
+          } }, '⇄'),
+          el('label', { class: 'field', style: 'flex:0 1 190px' }, el('span', { class: 'lbl' }, '目标语言'), targetSelect)),
+        prefLine,
         el('label', { class: 'inline-toggle', title: '带上上一段与全篇术语，保持跨段一致；关闭可省 token' },
           el('input', { type: 'checkbox', checked: contextMode,
             onchange: (e) => { contextMode = e.target.checked; localStorage.setItem('ta.doc_ctx', contextMode ? '1' : '0'); } }),
@@ -1754,6 +1773,12 @@
         const s = await api(`/api/doc-sessions/${encodeURIComponent(docSessionId)}`);
         if (!s || !s.chunks || !s.chunks.length) return;
         paste.value = s.source_text || s.chunks.map((c) => c.text).join('\n\n');
+        if (s.source_lang && s.target_lang) {
+          t.source = s.source_lang; t.target = s.target_lang;
+          savePref({ source: t.source, target: t.target });
+          sourceSelect.value = t.source; targetSelect.value = t.target;
+          updatePrefLine();
+        }
         chunks = s.chunks.map((c) => c.text);
         chunkStates.length = 0;
         s.chunks.forEach((c) => chunkStates.push({
