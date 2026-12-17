@@ -968,22 +968,55 @@
   async function refreshRailHistory() {
     const box = $('#rail-history');
     try {
-      const res = await api(`/api/history?brand=${encodeURIComponent(state.brand)}&version=${encodeURIComponent(state.version)}&project=${encodeURIComponent(state.project)}&limit=8`);
-      const items = res.items || [];
-      if (!items.length) { box.hidden = true; return; }
+      // 左栏「最近会话」= 翻译对话 + 文档翻译会话，按时间合并排序、集中展示
+      const [histRes, docRes] = await Promise.all([
+        api(`/api/history?brand=${encodeURIComponent(state.brand)}&version=${encodeURIComponent(state.version)}&project=${encodeURIComponent(state.project)}&limit=8`),
+        api(`/api/doc-sessions?brand=${encodeURIComponent(state.brand)}&version=${encodeURIComponent(state.version)}&project=${encodeURIComponent(state.project)}&limit=8`).catch(() => ({ items: [] })),
+      ]);
+      const rows = [
+        ...(histRes.items || []).map((entry) => ({ kind: 'hist', at: entry.created_at || '', entry })),
+        ...(docRes.items || []).map((item) => ({ kind: 'doc', at: item.updated_at || item.created_at || '', item })),
+      ].sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 12);
+      if (!rows.length) { box.hidden = true; return; }
       box.hidden = false;
-      $('#rail-history-list').replaceChildren(...items.map((entry) => el('button', {
-        class: `rail-hist-item${entry.id === state.lastLoadedHistory ? ' active' : ''}`,
-        'data-hist-id': entry.id,
-        title: entry.source_text,
-        onclick: () => loadHistoryToHome(entry),
-      },
-        el('span', { class: 'rail-hist-src' }, entry.source_text),
-        el('span', { class: 'rail-hist-meta' },
-          `${entry.source_lang}→${entry.target_lang}`,
-          entry.edited ? el('span', { class: 'rail-hist-edited' }, '已修改') : null,
-          el('span', { style: 'flex:1' }),
-          (entry.created_at || '').slice(5, 16)))));
+      const onDocs = currentView() === 'docs';
+      const currentDocId = localStorage.getItem('ta.doc_session');
+      $('#rail-history-list').replaceChildren(...rows.map((row) => {
+        if (row.kind === 'hist') {
+          const entry = row.entry;
+          return el('button', {
+            class: `rail-hist-item${entry.id === state.lastLoadedHistory ? ' active' : ''}`,
+            'data-hist-id': entry.id,
+            title: entry.source_text,
+            onclick: () => loadHistoryToHome(entry),
+          },
+            el('span', { class: 'rail-hist-src' }, entry.source_text),
+            el('span', { class: 'rail-hist-meta' },
+              `${entry.source_lang}→${entry.target_lang}`,
+              entry.edited ? el('span', { class: 'rail-hist-edited' }, '已修改') : null,
+              el('span', { style: 'flex:1' }),
+              (entry.created_at || '').slice(5, 16)));
+        }
+        const item = row.item;
+        const list = item.chunks || [];
+        const done = list.filter((c) => c.status === 'done').length;
+        return el('button', {
+          class: `rail-hist-item${onDocs && currentDocId === item.id ? ' active' : ''}`,
+          'data-doc-id': item.id,
+          title: item.filename || '粘贴文本',
+          onclick: () => {
+            localStorage.setItem('ta.doc_session', item.id);
+            if (currentView() === 'docs') renderView(); else location.hash = '#/docs';
+          },
+        },
+          el('span', { class: 'rail-hist-src' }, item.filename || '粘贴文本'),
+          el('span', { class: 'rail-hist-meta' },
+            el('span', { class: 'rail-hist-doc' }, '文档'),
+            `${item.source_lang}→${item.target_lang}`,
+            el('span', { style: 'flex:1' }),
+            `${done}/${list.length} 段`,
+            (item.updated_at || item.created_at || '').slice(5, 16)));
+      }));
     } catch (_) { box.hidden = true; }
   }
 
@@ -1192,6 +1225,7 @@
               try {
                 await api(`/api/doc-sessions/${encodeURIComponent(item.id)}`, { method: 'DELETE' });
                 toast('已删除文档翻译记录');
+                refreshRailHistory();
                 renderView();
               } catch (error) { toast(error.message, true); }
             } }, '删除'));
@@ -1627,6 +1661,7 @@
       paste.readOnly = false;
       running = false;
       refreshDocHistory();
+      refreshRailHistory();
       status.textContent = failed
         ? `完成：${chunks.length} 段，${failed} 段失败（已保留原文）。`
         : `完成：${chunks.length} 段已翻译并拼装全文。`;
@@ -1747,6 +1782,7 @@
     }
     await restoreDocSession();
     refreshDocHistory();
+    refreshRailHistory();
   }
 
   const routes = {
