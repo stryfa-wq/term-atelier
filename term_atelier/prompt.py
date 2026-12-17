@@ -2,7 +2,19 @@
 
 from __future__ import annotations
 
+import re
+
 from .models import Correction, Persona, StyleExample, TermEntry
+
+# 常见 Markdown 标记：标题/列表/表格/代码围栏/加粗/链接，出现任意一个即启用保形规则
+_MD_MARK = re.compile(r"(?m)^(?:#{1,6}\s|[-*+]\s|\d+[.)]\s|\|)|```|\*\*|_{2}|\[[^\]]+\]\([^)]+\)")
+_MD_RULE = (
+    "The source contains Markdown markup. Keep the document structure identical to the source: "
+    "heading levels (#), list markers (-, *, 1.), table pipes and separator rows (| --- |), "
+    "bold/italic (**text**, _text_), inline code and code fences, links [text](url), images and "
+    "blank-line paragraph breaks must stay exactly where they are, with the same count and nesting. "
+    "Translate only the human-language text inside those markers; never add or remove markup."
+)
 
 LANG_NAMES = {
     "zh": "Chinese",
@@ -50,6 +62,7 @@ def build_system_prompt(
     prev_source: str | None = None,
     prev_translation: str | None = None,
     doc_terms: list[dict[str, str]] | None = None,
+    source_text: str | None = None,
 ) -> str:
     sections: list[str] = []
     if persona is not None:
@@ -64,6 +77,9 @@ def build_system_prompt(
         "Output only the translation; do not add explanations, notes or quotation marks. "
         "Preserve formatting, numbering, placeholders, code identifiers, menu paths, error codes and URLs exactly."
     )
+    # 原文含 Markdown 标记时显式要求保形：译文结构与原文一致（标题/列表/表格/加粗/代码/链接原样保留）
+    if source_text and _MD_MARK.search(source_text):
+        sections.append(_MD_RULE)
     if term_hits:
         lines = ["Use these approved terms exactly when their source form appears:"]
         for term in term_hits:
@@ -159,6 +175,7 @@ def build_messages(
         prev_source=prev_source,
         prev_translation=prev_translation,
         doc_terms=doc_terms,
+        source_text=text,
     )
     return [
         {"role": "system", "content": system},

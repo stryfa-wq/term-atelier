@@ -200,3 +200,21 @@ def test_overlapping_terms_are_suppressed_in_favor_of_longest(store, orchestrato
     assert "结账" not in sources
     assert result.guard_status == "clean"
     assert result.guard_notes == []
+
+
+def test_markdown_source_gets_structure_preservation_rule():
+    from term_atelier.prompt import build_messages
+
+    md = "# 标题\n\n| 字段 | 说明 |\n| --- | --- |\n| 单号 | 唯一编号 |\n\n- 列表项 **加粗**"
+    msgs = build_messages(
+        text=md, source_lang="zh", target_lang="en",
+        persona=None, term_hits=[], memory_hits=[],
+    )
+    assert "Markdown markup" in msgs[0]["content"]
+
+    plain = "库存管理模块的单据流转说明，包含采购入库与销售出库。"
+    msgs2 = build_messages(
+        text=plain, source_lang="zh", target_lang="en",
+        persona=None, term_hits=[], memory_hits=[],
+    )
+    assert "Markdown markup" not in msgs2[0]["content"]

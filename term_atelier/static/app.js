@@ -1497,6 +1497,31 @@
     let sourceFile = null;        // 上传的原文件（用于原格式导出）
     let segments = null;          // [{ id, text, kind }]，有则按段 id 回填
     let canExport = false;
+    // 导出模式：format=回填原格式（docx/xlsx/pptx）；text=下载译文全文（txt/md，结构与原文一致）
+    let exportMode = null;
+    let exportTextExt = null;
+    function setExportMode(mode, ext) {
+      exportMode = mode; exportTextExt = ext;
+      exportBtn.hidden = !mode;
+      exportBtn.textContent = mode === 'text' ? '导出译文' : '导出原格式';
+      exportBtn.title = mode === 'text'
+        ? '下载译文全文文件（Markdown/文本结构与原文一致）'
+        : '把译文按段落 id 回填到原文件（保留样式/表格/幻灯片）';
+    }
+    // txt/md 虽不能回填原格式，但译文本身就是同结构文档，可直接下载
+    function textExportExt(name) {
+      const ext = (String(name || '').match(/\.[^.]+$/) || [''])[0].toLowerCase();
+      if (ext === '.md' || ext === '.markdown') return 'md';
+      if (ext === '.txt') return 'txt';
+      return null;
+    }
+    function downloadText(text, filename) {
+      const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = el('a', { href: url, download: filename });
+      a.click();
+      URL.revokeObjectURL(url);
+    }
     const status = el('p', { class: 'small muted', style: 'margin:0' }, '上传或粘贴文档后开始。');
     const fileInput = el('input', {
       class: 'input', type: 'file', multiple: true,
@@ -1521,7 +1546,7 @@
         const parsed = await uploadSegments(f);
         segments = parsed.segments || [];
         canExport = !!parsed.can_export;
-        exportBtn.hidden = !canExport;
+        setExportMode(canExport ? 'format' : (textExportExt(f.name) ? 'text' : null), textExportExt(f.name));
         docSessionId = null; localStorage.removeItem('ta.doc_session');
         paste.value = String(parsed.text || '');
         if (segments.length) chunks = segments.map((s) => s.text);
@@ -1982,6 +2007,13 @@
         : `完成：${chunks.length} 段已翻译并拼装全文。`;
     };
     exportBtn.onclick = async () => {
+      if (exportMode === 'text') {
+        const text = outWrap.dataset.text || chunkStates.map((st) => st.translation || '').join('\n\n');
+        if (!text.trim()) { toast('还没有译文可导出', true); return; }
+        downloadText(text, `${fileInput.dataset.name || 'translated'}.translated.${exportTextExt || 'txt'}`);
+        toast('已导出译文文件（结构与原文一致）');
+        return;
+      }
       if (!sourceFile) { toast('请先上传原文档再导出', true); return; }
       if (!(segments && segments.length === chunks.length)) {
         toast('当前内容不是上传文档分段，无法回填原格式', true); return;
@@ -2029,7 +2061,7 @@
           sourceFile = f;
           segments = parsed.segments || [];
           canExport = !!parsed.can_export;
-          exportBtn.hidden = !canExport;
+          setExportMode(canExport ? 'format' : (textExportExt(f.name) ? 'text' : null), textExportExt(f.name));
           docSessionId = null; localStorage.removeItem('ta.doc_session');
           fileInput.dataset.name = f.name.replace(/\.[^.]+$/, '');
           paste.value = String(parsed.text || '');
@@ -2050,7 +2082,7 @@
             setBar(doneChunks, doneChunks + (chunks.length - i - 1));
           }
           failedChunks += failed;
-          const snap = { file: f, name: f.name, segments: segments.slice(), canExport,
+          const snap = { file: f, name: f.name, segments: segments.slice(), canExport, textExt: textExportExt(f.name),
             states: chunkStates.map((st) => ({ ...st })), sessionId: docSessionId };
           r.statusEl.textContent = failed ? `完成（${failed} 段失败）` : '完成';
           if (snap.sessionId) {
@@ -2058,19 +2090,25 @@
               localStorage.setItem('ta.doc_session', snap.sessionId);
               docSessionId = snap.sessionId;
               sourceFile = snap.file; segments = snap.segments; canExport = snap.canExport;
-              exportBtn.hidden = !canExport;
+              setExportMode(snap.canExport ? 'format' : (snap.textExt ? 'text' : null), snap.textExt);
               restoreDocSession();
             } }, '打开'));
           }
-          if (snap.canExport && snap.segments.length === snap.states.length) {
+          if ((snap.canExport && snap.segments.length === snap.states.length) || snap.textExt) {
             r.actions.append(el('button', { class: 'btn sm ghost', onclick: async (ev) => {
               const btn = ev.currentTarget;
               btn.disabled = true;
               try {
-                const fb = await exportDocument(snap.file, snap.segments, snap.states, snap.name.replace(/\.[^.]+$/, ''));
-                toast(fb ? `已导出（${fb} 段未翻译，保留原文）` : '已导出原格式文档');
+                if (snap.canExport) {
+                  const fb = await exportDocument(snap.file, snap.segments, snap.states, snap.name.replace(/\.[^.]+$/, ''));
+                  toast(fb ? `已导出（${fb} 段未翻译，保留原文）` : '已导出原格式文档');
+                } else {
+                  const text = snap.states.map((st) => st.translation || '').join('\n\n');
+                  downloadText(text, `${snap.name.replace(/\.[^.]+$/, '')}.translated.${snap.textExt}`);
+                  toast('已导出译文文件（结构与原文一致）');
+                }
               } catch (error) { toast(error.message, true); } finally { btn.disabled = false; }
-            } }, '导出'));
+            } }, snap.canExport ? '导出' : '导出译文'));
           }
         } catch (error) {
           failedFiles += 1;
@@ -2184,6 +2222,9 @@
           error: c.error || '', steps: c.steps || [], result: c.result || null,
         }));
         fileInput.dataset.name = (s.filename || 'translated').replace(/\.[^.]+$/, '');
+        // 刷新恢复后原文件对象已丢，txt/md 仍可直接下载译文全文
+        const tExt = textExportExt(s.filename || '');
+        if (tExt && chunkStates.some((st) => st.translation)) setExportMode('text', tExt);
         chunksCard.hidden = !chunks.length;
         renderChunks();
         const out = chunkStates.map((st) => st.translation || '');
