@@ -226,14 +226,32 @@
     return options;
   }
 
-  // 当前工作范围的可读文案：项目为 * 时显示「通用」。
+  // 产品代码 → 显示名；找不到就退回代码本身。
+  function productName(id) {
+    if (!id || id === '*') return id || '';
+    const p = (state.overview?.products || []).find((x) => x.id === id);
+    return (p && p.name) || id;
+  }
+
+  // 输入框里允许填产品代码或产品名称，统一解析回品牌 id。
+  function resolveBrand(value) {
+    const v = (value || '').trim();
+    if (!v) return 'kingdee_cloud_star';
+    const products = state.overview?.products || [];
+    const byId = products.find((p) => p.id === v);
+    if (byId) return byId.id;
+    const byName = products.find((p) => (p.name || '').trim() === v);
+    return byName ? byName.id : v;
+  }
+
+  // 当前工作范围的可读文案：产品显示名称，项目为 * 时显示「通用」。
   function scopeLabel() {
-    return `${state.brand} · ${state.version} · ${state.project === '*' ? '通用' : state.project}`;
+    return `${productName(state.brand)} · ${state.version} · ${state.project === '*' ? '通用' : state.project}`;
   }
 
   function scopeText(brand, version, project) {
     const fmt = (v) => (!v || v === '*' ? '通用' : v);
-    return `${fmt(brand)} · ${fmt(version)} · ${fmt(project)}`;
+    return `${!brand || brand === '*' ? '通用' : productName(brand)} · ${fmt(version)} · ${fmt(project)}`;
   }
 
   // 业务域建议：当前项目有自己的分类就用项目的，否则用产品的。
@@ -260,7 +278,7 @@
       return el('span', { class: 'tag neutral', title: `项目范围：${item.project}` }, `项目 ${item.project}`);
     }
     if (item.brand && item.brand !== '*') {
-      return el('span', { class: 'tag neutral', title: `产品范围：${item.brand}` }, `产品 ${item.brand}`);
+      return el('span', { class: 'tag neutral', title: `产品范围：${productName(item.brand)}（${item.brand}）` }, `产品 ${productName(item.brand)}`);
     }
     return el('span', { class: 'tag neutral' }, '通用');
   }
@@ -657,7 +675,7 @@
 
   // ------------------------------------------------------------------ scope
   function syncScope() {
-    $('#scope-brand').value = state.brand;
+    $('#scope-brand').value = productName(state.brand);
     $('#scope-version').value = state.version;
     $('#scope-project').value = state.project;
     localStorage.setItem('ta.brand', state.brand);
@@ -668,7 +686,7 @@
   // Scope edits update state immediately but only re-render on Enter. Re-rendering
   // on blur would replace the element the user just clicked on.
   function readScope() {
-    const brand = $('#scope-brand').value.trim() || 'kingdee_cloud_star';
+    const brand = resolveBrand($('#scope-brand').value);
     const version = $('#scope-version').value.trim() || 'v8';
     const project = $('#scope-project').value.trim() || '*';
     state.brand = brand;
@@ -746,8 +764,8 @@
       };
       const items = opts.map((o) => el('div', { class: 'combo-opt', role: 'option',
         onmousedown: (e) => { e.preventDefault(); pick(o); } },
-        el('span', { class: 'v' }, o.value),
-        o.label ? el('span', { class: 'n' }, o.label) : null));
+        el('span', { class: 'v' }, o.label || o.value),
+        o.label && o.label !== o.value && o.value !== '*' ? el('span', { class: 'n' }, o.value) : null));
       pop.append(...items);
       document.body.appendChild(pop);
       const rect = input.getBoundingClientRect();
@@ -1669,7 +1687,7 @@
     activeActions().replaceChildren(runBtn, exportBtn, newDocBtn);
     const prefBits = [
       `${t.source} → ${t.target}`,
-      `范围 ${state.brand}/${state.version}/${state.project}`,
+      `范围 ${scopeLabel()}`,
       `人设 ${t.persona ? '指定' : '自动'}`,
       `润色原文 ${t.polish ? '开' : '关'}`,
       `深度校订 ${t.deep !== false ? '开' : '关'}`,
@@ -4545,12 +4563,9 @@
     window.addEventListener('keydown', (event) => {
       if (event.key === 'Escape' && drawerOpen() && !$('#modal').open) closeDrawer();
     });
-    syncScope();
-    $('#scope-brand').value = state.brand;
-    $('#scope-version').value = state.version;
-    $('#scope-project').value = state.project;
     await refreshOverview();
     await refreshPersonas().catch(() => {});
+    syncScope();
     navigate();
   }
 
