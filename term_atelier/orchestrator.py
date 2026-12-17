@@ -323,6 +323,7 @@ class Orchestrator:
         *,
         draft: str | None = None,
         run_id: str | None = None,
+        steps: list[dict] | None = None,
     ) -> HistoryEntry | None:
         """Persist one translation conversation; never let it break the run."""
         try:
@@ -339,6 +340,8 @@ class Orchestrator:
                 model=result.model or "",
                 run_id=run_id,
                 guard_status=result.guard_status,
+                polished_source=result.polished_source,
+                steps=steps or [],
             ))
             self.knowledge.index_history(entry)
             return entry

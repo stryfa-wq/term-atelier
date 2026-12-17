@@ -144,6 +144,138 @@
   }
   $('#modal-close').addEventListener('click', () => $('#modal').close());
 
+  // ---------------------------------------------------------------- themes
+  // 主题档位与配色移植自 astock-platform（浅色/深色/高端/国色 + 自定义），
+  // 只改 CSS 变量，不动任何功能；选择存本机 localStorage。
+  const LS_THEME = 'ta_theme';
+  const LS_CUSTOM = 'ta_theme_custom';
+  const CUSTOM_DEFAULT = { bg: '#f7f4ee', card: '#ffffff', ink: '#2b2b2b', pri: '#3b5f8a' };
+  const CUSTOM_PRESETS = [
+    { name: '米白', bg: '#f7f4ee', card: '#ffffff', ink: '#2b2b2b', pri: '#3b5f8a' },
+    { name: '淡蓝', bg: '#eef3fb', card: '#ffffff', ink: '#16202e', pri: '#2f5f9e' },
+    { name: '淡青', bg: '#eef6f7', card: '#ffffff', ink: '#14262a', pri: '#0f7b8a' },
+    { name: '宣纸', bg: '#f5f0e6', card: '#fffdf6', ink: '#2a2620', pri: '#3b5f8a' },
+    { name: '暖灰', bg: '#f5f4f2', card: '#fffefc', ink: '#26241f', pri: '#7c5c46' },
+    { name: '深灰蓝', bg: '#1b2430', card: '#232f3d', ink: '#e6edf5', pri: '#63a8ff' },
+    { name: '墨绿夜', bg: '#101c18', card: '#17261f', ink: '#e3efe6', pri: '#4fbf8a' },
+    { name: '绛紫夜', bg: '#140f1c', card: '#1d1628', ink: '#f0eaf7', pri: '#b48bff' },
+    { name: '鎏金夜', bg: '#0f0d08', card: '#17140d', ink: '#f5eeda', pri: '#d9a441' },
+    { name: '高端黑红', bg: '#0c0d0f', card: '#14161a', ink: '#f0f2f4', pri: '#f5453f' },
+    { name: '深空灰', bg: '#1c1c1e', card: '#26262a', ink: '#f5f5f7', pri: '#2f95ff' },
+    { name: '纯黑', bg: '#000000', card: '#101014', ink: '#f2f2f2', pri: '#5aa2ff' },
+  ];
+  const THEME_GROUPS = [
+    { label: '浅色系', options: [
+      ['paper', '米白·墨绿（默认）', ['#f4f1e9', '#fffdf8', '#1f5c55', '#c6402b']],
+      ['feishu', '宝蓝·大厂规范', ['#f7f8fa', '#ffffff', '#3370ff', '#f54a45']],
+      ['mist', '雾蓝灰', ['#e9edf2', '#ffffff', '#3d5a73', '#a8483c']],
+      ['xuanzhi', '宣纸·靛蓝', ['#f5f0e6', '#fffdf6', '#3b5f8a', '#b0432f']],
+    ] },
+    { label: '深色系', options: [
+      ['ink', '墨黑', ['#101114', '#17181c', '#5aa2ff', '#e2565c']],
+      ['midnight', '黛蓝夜', ['#1b2430', '#232f3d', '#63a8ff', '#e2565c']],
+      ['forest', '墨绿夜', ['#101c18', '#17261f', '#4fbf8a', '#e07a5f']],
+      ['plum', '绛紫夜', ['#140f1c', '#1d1628', '#b48bff', '#ff7aa2']],
+      ['gilt', '鎏金夜', ['#0f0d08', '#17140d', '#d9a441', '#e2565c']],
+      ['space', '深空灰', ['#1c1c1e', '#26262a', '#2f95ff', '#ff453a']],
+    ] },
+    { label: '高端', options: [
+      ['noirred', '黑红', ['#0c0d0f', '#14161a', '#f5453f', '#c9ced6']],
+      ['camelgold', '驼金', ['#101423', '#181d2e', '#c9a25c', '#e2565c']],
+    ] },
+    { label: '国色', options: [
+      ['haitang', '海棠红', ['#fdf0f1', '#fffafb', '#c02740', '#1f5c55']],
+      ['yaqing', '鸦青', ['#12161a', '#1a2026', '#7d99a5', '#d8431f']],
+      ['qinglv', '青绿', ['#eef6f7', '#ffffff', '#0f7b8a', '#c02740']],
+      ['qiuxiang', '秋香', ['#f6f4e8', '#fffdf4', '#6a7b3f', '#a8552f']],
+      ['luoxia', '落霞', ['#fdf1ea', '#fffaf4', '#a85a12', '#c02740']],
+      ['zitan', '紫棠', ['#171226', '#201a33', '#9a7bd0', '#e2565c']],
+      ['zhushi', '赭石', ['#1a1512', '#241d18', '#d99a5c', '#c05a3f']],
+    ] },
+    { label: '自定义', options: [['custom', '自定义…', null]] },
+  ];
+
+  const LS_FONTS = 'ta_fonts';
+  const FONT_EN = [
+    ['system-ui', '系统默认'], ['Segoe UI', 'Segoe UI'], ['Roboto', 'Roboto'],
+    ['Helvetica Neue', 'Helvetica Neue'], ['Arial', 'Arial'], ['Georgia', 'Georgia（衬线）'],
+  ];
+  const FONT_ZH = [
+    ['Noto Sans CJK SC', '思源黑体'], ['PingFang SC', '苹方'], ['Microsoft YaHei', '微软雅黑'],
+    ['Noto Serif CJK SC', '思源宋体（衬线）'], ['Songti SC', '宋体'], ['KaiTi', '楷体'],
+  ];
+  function fontPrefs() {
+    try { return { en: 'system-ui', zh: 'Noto Sans CJK SC', ...(JSON.parse(localStorage.getItem(LS_FONTS) || '{}')) }; }
+    catch (_) { return { en: 'system-ui', zh: 'Noto Sans CJK SC' }; }
+  }
+  function applyFonts(prefs) {
+    const f = prefs || fontPrefs();
+    const root = document.documentElement;
+    root.style.setProperty('--font-en', `"${f.en}", system-ui, sans-serif`);
+    root.style.setProperty('--serif-en', `"${f.en}", Georgia, serif`);
+    root.style.setProperty('--font-zh', `"${f.zh}", "Noto Sans CJK SC", sans-serif`);
+    root.style.setProperty('--serif-zh', `"${f.zh}", "Noto Serif CJK SC", serif`);
+    localStorage.setItem(LS_FONTS, JSON.stringify(f));
+    ['#font-en', '#font-zh'].forEach((sel) => { const n = $(sel); if (n) n.value = f[sel === '#font-en' ? 'en' : 'zh']; });
+  }
+
+  function currentTheme() { return localStorage.getItem(LS_THEME) || 'paper'; }
+  function customColors() {
+    try { return { ...CUSTOM_DEFAULT, ...(JSON.parse(localStorage.getItem(LS_CUSTOM) || '{}')) }; }
+    catch (_) { return { ...CUSTOM_DEFAULT }; }
+  }
+  function applyTheme(key, colors) {
+    const root = document.documentElement;
+    ['--c-bg', '--c-card', '--c-ink', '--c-pri'].forEach((v) => root.style.removeProperty(v));
+    root.dataset.theme = key;
+    if (key === 'custom') {
+      const c = colors || customColors();
+      root.style.setProperty('--c-bg', c.bg);
+      root.style.setProperty('--c-card', c.card);
+      root.style.setProperty('--c-ink', c.ink);
+      root.style.setProperty('--c-pri', c.pri);
+    }
+    localStorage.setItem(LS_THEME, key);
+    $$('.theme-swatch').forEach((b) => b.classList.toggle('active', b.dataset.theme === key));
+    const sel = document.getElementById('theme-select');
+    if (sel) sel.value = key;
+  }
+  function openCustomThemeModal() {
+    const c = customColors();
+    const inputs = {
+      bg: el('input', { type: 'color', value: c.bg, class: 'color-in' }),
+      card: el('input', { type: 'color', value: c.card, class: 'color-in' }),
+      ink: el('input', { type: 'color', value: c.ink, class: 'color-in' }),
+      pri: el('input', { type: 'color', value: c.pri, class: 'color-in' }),
+    };
+    const live = () => applyTheme('custom', { bg: inputs.bg.value, card: inputs.card.value, ink: inputs.ink.value, pri: inputs.pri.value });
+    Object.values(inputs).forEach((i) => { i.oninput = live; });
+    const presets = el('div', { class: 'preset-row', style: 'flex-wrap:wrap' }, ...CUSTOM_PRESETS.map((pt) => el('button', {
+      type: 'button', class: 'btn sm ghost',
+      onclick: () => { inputs.bg.value = pt.bg; inputs.card.value = pt.card; inputs.ink.value = pt.ink; inputs.pri.value = pt.pri; live(); },
+    },
+      el('span', { class: 'theme-dots', style: 'margin-right:6px' }, ...[pt.bg, pt.card, pt.pri].map((cc) => el('i', { style: `background:${cc}` }))),
+      pt.name)));
+    openModal({
+      title: '自定义主题',
+      body: el('div', { class: 'stack' },
+        el('div', { class: 'row' },
+          el('label', { class: 'field' }, el('span', { class: 'lbl' }, '背景'), inputs.bg),
+          el('label', { class: 'field' }, el('span', { class: 'lbl' }, '卡片'), inputs.card),
+          el('label', { class: 'field' }, el('span', { class: 'lbl' }, '文字'), inputs.ink),
+          el('label', { class: 'field' }, el('span', { class: 'lbl' }, '主色'), inputs.pri)),
+        el('p', { class: 'small muted', style: 'margin:0' }, '改动即时预览；只存本机浏览器，不碰服务器数据。'),
+        presets),
+      actions: [
+        { label: '恢复默认', class: 'ghost', onClick: () => { localStorage.removeItem(LS_CUSTOM); applyTheme('paper'); $('#modal').close(); } },
+        { label: '保存', class: 'primary', onClick: () => {
+          localStorage.setItem(LS_CUSTOM, JSON.stringify({ bg: inputs.bg.value, card: inputs.card.value, ink: inputs.ink.value, pri: inputs.pri.value }));
+          applyTheme('custom'); $('#modal').close(); toast('自定义主题已保存');
+        } },
+      ],
+    });
+  }
+
   // ------------------------------------------------------------------ scope
   function syncScope() {
     $('#scope-brand').value = state.brand;
@@ -160,6 +292,7 @@
     state.brand = brand;
     state.version = version;
     syncScope();
+    fillScopeDatalists();
     state.terms.loaded = false;
     state.corrections.loaded = false;
   }
@@ -177,12 +310,18 @@
   });
 
   function fillScopeDatalists() {
-    const brands = new Set([state.brand]);
+    const products = state.overview?.products || [];
+    const brands = new Set([state.brand, ...products.map((p) => p.id)]);
     const versions = new Set([state.version]);
     (state.overview?.scopes || []).forEach(({ brand, version }) => {
       brands.add(brand); versions.add(version);
     });
-    $('#scope-brands').replaceChildren(...Array.from(brands).map((b) => el('option', { value: b })));
+    products.forEach((p) => {
+      if (p.id === state.brand) (p.versions || []).forEach((v) => versions.add(v));
+    });
+    const nameOf = (id) => (products.find((p) => p.id === id) || {}).name || '';
+    $('#scope-brands').replaceChildren(...Array.from(brands).map((b) => el('option', { value: b },
+      nameOf(b) ? `${b} — ${nameOf(b)}` : b)));
     $('#scope-versions').replaceChildren(...Array.from(versions).map((v) => el('option', { value: v })));
   }
 
@@ -416,6 +555,34 @@
     }
   }
 
+  function openHistoryDetail(entry) {
+    const stepsBox = el('div', { class: 'trajectory' });
+    if ((entry.steps || []).length) renderStepsInto(stepsBox, entry.steps);
+    else stepsBox.append(el('p', { class: 'small muted' }, '这条记录没有保存思考过程（旧记录或一次性翻译）。'));
+    openModal({
+      size: 'wide',
+      title: `完整记录 · ${entry.source_lang}→${entry.target_lang} · ${entry.created_at.slice(0, 16).replace('T', ' ')}`,
+      body: el('div', { class: 'stack' },
+        el('div', {},
+          el('p', { class: 'lbl', style: 'margin:0 0 4px' }, '原文'),
+          el('p', { class: 'small', style: 'margin:0;white-space:pre-wrap;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:10px 12px' }, entry.source_text)),
+        entry.polished_source ? el('div', {},
+          el('p', { class: 'lbl', style: 'margin:0 0 4px' }, '润色后原文（实际送去翻译的）'),
+          el('p', { class: 'small', style: 'margin:0;white-space:pre-wrap;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:10px 12px' }, entry.polished_source)) : null,
+        el('div', {},
+          el('p', { class: 'lbl', style: 'margin:0 0 4px' }, `思考过程（${(entry.steps || []).length} 步）`),
+          stepsBox),
+        el('div', {},
+          el('p', { class: 'lbl', style: 'margin:0 0 4px' }, '最终译文'),
+          el('p', { style: 'margin:0;white-space:pre-wrap;line-height:1.7;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:10px 12px' }, entry.final_text),
+          el('div', { style: 'margin-top:6px;display:flex;gap:6px;flex-wrap:wrap' },
+            entry.edited ? el('span', { class: 'tag approved' }, '已人工修正') : null,
+            entry.guard_status && entry.guard_status !== 'clean'
+              ? el('span', { class: `tag ${entry.guard_status}` }, `守卫：${GUARD_LABEL[entry.guard_status] || entry.guard_status}`) : null,
+            entry.model ? el('span', { class: 'tag neutral' }, entry.model) : null))),
+    });
+  }
+
   function openHistoryEditModal(entry) {
     const area = el('textarea', { class: 'input', rows: 5 }, entry.final_text);
     openModal({
@@ -489,6 +656,7 @@
               ? el('span', { class: `tag ${entry.guard_status}` }, `守卫：${GUARD_LABEL[entry.guard_status] || entry.guard_status}`) : null,
             entry.model ? el('span', { class: 'tag neutral' }, entry.model) : null)),
         el('td', { class: 'cell-actions', style: 'white-space:nowrap' },
+          el('button', { class: 'btn sm ghost', onclick: () => openHistoryDetail(entry) }, '查看'),
           el('button', { class: 'btn sm primary', onclick: () => openHistoryEditModal(entry) }, '修改'),
           el('button', {
             class: 'btn sm ghost',
@@ -648,9 +816,6 @@
         el('div', {}, el('h2', { class: 'card-title' }, '智能翻译'),
           el('p', { class: 'card-sub' }, '一个窗口：输入原文，后台逐步检索/规划/起草/校订/守卫，最终译文直接写在下面。')),
         el('div', { class: 'row row-tight', style: 'min-height:30px;align-items:center' },
-          el('label', { class: 'inline-toggle' }, deepToggle, '深度思考（多轮自校订）'),
-          el('label', { class: 'inline-toggle', title: '翻译前先用原文语言把工单写得更礼貌清晰（加问候/谢谢、修错别字），意思和编号不变' }, polishToggle, '先润色原文'),
-          polishStyleWrap,
           el('button', {
             class: 'btn sm ghost', title: '交换语言', onclick: () => {
               const tmp = t.source; t.source = t.target; t.target = tmp;
@@ -689,6 +854,12 @@
         el('span', { class: 'small muted' }, `${state.brand} · ${state.version}`)
       ),
       textArea,
+      el('div', { class: 'row row-tight', style: 'align-items:center;margin-top:10px;min-height:28px' },
+        el('label', { class: 'inline-toggle' }, deepToggle, '深度思考（多轮自校订）'),
+        el('label', { class: 'inline-toggle', title: '翻译前先用原文语言把工单写得更礼貌清晰（加问候/谢谢、修错别字），意思和编号不变' }, polishToggle, '先润色原文'),
+        polishStyleWrap,
+        el('span', { class: 'spacer' })
+      ),
       el('div', { class: 'agent-controls' },
         counter,
         el('span', { class: 'shortcut-hint' }, 'Ctrl/Cmd+Enter 翻译'),
@@ -732,8 +903,11 @@
       el('div', { class: 'row', style: 'margin-top:10px;align-items:flex-end' },
         el('label', { class: 'field' }, el('span', { class: 'lbl' }, '人设'), personaSelect),
         el('label', { class: 'field' }, el('span', { class: 'lbl' }, '业务域（可选）'),
-          el('input', { class: 'input', placeholder: '如 财务 / 供应链 / 平台', value: t.domain,
-            oninput: (e) => { t.domain = e.target.value; refreshModelTag(); } })
+          el('input', { class: 'input', placeholder: '如 财务 / 供应链 / 平台', value: t.domain, list: 'domain-suggest',
+            oninput: (e) => { t.domain = e.target.value; refreshModelTag(); } }),
+          el('datalist', { id: 'domain-suggest' },
+            ...(((state.overview?.products || []).find((p) => p.id === state.brand) || {}).domains || [])
+              .map((d) => el('option', { value: d })))
         ),
         el('label', { class: 'field' }, el('span', { class: 'lbl' }, '目标地区（禁词检测）'), countrySelect)
       )
@@ -2481,11 +2655,85 @@
           el('label', { class: 'field', style: 'flex:0 0 180px;margin-left:auto' }, el('span', { class: 'lbl' }, '默认场景'), polishDefault),
           savePolishBtn)));
 
+    const themeSelect = el('select', { class: 'input', id: 'theme-select', onchange: (e) => applyTheme(e.target.value) },
+      ...THEME_GROUPS.map((g) => el('optgroup', { label: g.label },
+        ...g.options.map(([key, label]) => el('option', { value: key, selected: key === currentTheme() }, label)))));
+    const appearanceCard = el('section', { class: 'card' },
+      el('div', { class: 'card-head' }, el('div', {},
+        el('h2', { class: 'card-title' }, '外观与主题'),
+        el('p', { class: 'card-sub' }, '18 套现成配色（浅色 / 深色 / 高端 / 国色）＋自定义四色，即时切换；选择只存本机浏览器。也可点左下角「🎨 主题」快速换。'))),
+      el('div', { class: 'stack' },
+        el('div', { class: 'row', style: 'align-items:center' },
+          el('label', { class: 'field', style: 'flex:0 0 260px' }, el('span', { class: 'lbl' }, '主题'), themeSelect),
+          el('button', { class: 'btn sm ghost', onclick: () => openCustomThemeModal() }, '自定义…'),
+          el('button', { class: 'btn sm ghost', onclick: () => { localStorage.removeItem(LS_CUSTOM); applyTheme('paper'); toast('已恢复默认主题'); } }, '恢复默认')),
+        el('div', { class: 'row', style: 'align-items:center' },
+          el('label', { class: 'field', style: 'flex:0 0 260px' }, el('span', { class: 'lbl' }, '英文字体'),
+            el('select', { class: 'input', id: 'font-en', onchange: (e) => applyFonts({ ...fontPrefs(), en: e.target.value }) },
+              ...FONT_EN.map(([v, l]) => el('option', { value: v, selected: v === fontPrefs().en }, l)))),
+          el('label', { class: 'field', style: 'flex:0 0 260px' }, el('span', { class: 'lbl' }, '中文字体'),
+            el('select', { class: 'input', id: 'font-zh', onchange: (e) => applyFonts({ ...fontPrefs(), zh: e.target.value }) },
+              ...FONT_ZH.map(([v, l]) => el('option', { value: v, selected: v === fontPrefs().zh }, l)))),
+          el('span', { class: 'small muted', style: 'align-self:center' }, '中英文分别生效，即时预览，只存本机浏览器'))));
+
+    // ---- 产品与分类（品牌/版本/业务域，供主页工作范围与术语隔离用）----
+    const productList = el('div', { class: 'stack', style: 'gap:8px' });
+    const productRows = [];
+    function productRow(pr) {
+      const id = el('input', { class: 'input', value: pr.id || '', placeholder: '产品 id（英文，如 sap_s4）' });
+      const name = el('input', { class: 'input', value: pr.name || '', placeholder: '产品名' });
+      const versions = el('input', { class: 'input', value: (pr.versions || []).join(', '), placeholder: '版本，逗号分隔' });
+      const domains = el('input', { class: 'input', value: (pr.domains || []).join(', '), placeholder: '业务域分类，逗号分隔' });
+      const row = { id, name, versions, domains };
+      const del = el('button', { class: 'btn sm ghost' }, '删除');
+      del.onclick = () => { const i = productRows.indexOf(row); if (i >= 0) productRows.splice(i, 1); wrap.remove(); };
+      const wrap = el('div', { class: 'row', style: 'align-items:flex-end;margin:0' },
+        el('label', { class: 'field', style: 'flex:1 1 150px' }, el('span', { class: 'lbl' }, '产品 id'), id),
+        el('label', { class: 'field', style: 'flex:1 1 130px' }, el('span', { class: 'lbl' }, '名称'), name),
+        el('label', { class: 'field', style: 'flex:0 0 130px' }, el('span', { class: 'lbl' }, '版本'), versions),
+        el('label', { class: 'field', style: 'flex:1 1 180px' }, el('span', { class: 'lbl' }, '业务域分类'), domains),
+        del);
+      productRows.push(row);
+      productList.append(wrap);
+      return row;
+    }
+    (cfg.products || []).forEach(productRow);
+    const addProductBtn = el('button', { class: 'btn sm ghost' }, '＋ 新增产品');
+    addProductBtn.onclick = () => productRow({});
+    const saveProductsBtn = el('button', { class: 'btn sm primary' }, '保存产品列表');
+    saveProductsBtn.onclick = async () => {
+      const products = productRows
+        .map((row) => ({
+          id: row.id.value.trim(),
+          name: row.name.value.trim(),
+          versions: row.versions.value.split(/[,，]/).map((x) => x.trim()).filter(Boolean),
+          domains: row.domains.value.split(/[,，]/).map((x) => x.trim()).filter(Boolean),
+        }))
+        .filter((pr) => pr.id);
+      if (!products.length) { toast('至少保留一个产品', true); return; }
+      try {
+        await api('/api/settings', { method: 'PUT', body: { products } });
+        await refreshOverview();
+        toast('产品列表已保存，主页「当前工作范围」即可选到');
+      } catch (error) { toast(error.message, true); }
+    };
+    const productsCard = el('section', { class: 'card' },
+      el('div', { class: 'card-head' }, el('div', {},
+        el('h2', { class: 'card-title' }, '产品与分类'),
+        el('p', { class: 'card-sub' }, '自定义要翻译的产品线：每个产品有自己的版本与业务域分类。主页左上角「当前工作范围」会列出这些产品/版本，术语表、纠错记忆、人设都按产品隔离；业务域输入框也会提示该产品的分类。'))),
+      el('div', { class: 'stack' },
+        productList,
+        el('div', { class: 'row row-tight', style: 'align-items:center' }, addProductBtn,
+          el('span', { class: 'small muted', style: 'margin-left:auto' }, '删除只影响选择列表，不删已有术语数据'),
+          saveProductsBtn)));
+
     activeView().replaceChildren(
       modelsCard,
       taskCard,
       knowledgeCard,
       polishCard,
+      appearanceCard,
+      productsCard,
       el('section', { class: 'card' },
         el('div', { class: 'card-head' }, el('div', {}, el('h2', { class: 'card-title' }, '推理后端'),
           el('p', { class: 'card-sub' }, '所有引擎都走 OpenAI 兼容协议：Ollama 默认 http://localhost:11434/v1，llama.cpp server 默认 http://localhost:8080/v1，vLLM 默认 http://localhost:8000/v1。'))),
@@ -2574,6 +2822,8 @@
   // ================================================================== boot
   async function boot() {
     buildDrawerTabs();
+    applyTheme(currentTheme());
+    applyFonts();
     $('#open-drawer').addEventListener('click', () => {
       location.hash = state.lastDrawerView && DRAWER_VIEWS.has(state.lastDrawerView)
         ? `#/${state.lastDrawerView}` : '#/learn';

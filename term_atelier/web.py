@@ -121,6 +121,7 @@ def create_app(data_dir: Path | None = None, plugin_root: Path | None = None) ->
             "default_version": state.config.default_version,
             "backend": state.config.backend.model_dump(mode="json"),
             "backend_status": backend_status,
+            "products": [p.model_dump(mode="json") for p in state.config.products],
             "brands": sorted({brand for brand, _ in scopes}),
             "scopes": [
                 {"brand": brand, "version": version} for brand, version in sorted(scopes)

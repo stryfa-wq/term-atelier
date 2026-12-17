@@ -112,6 +112,8 @@ CREATE TABLE IF NOT EXISTS history (
     run_id TEXT,
     edited INTEGER NOT NULL DEFAULT 0,
     guard_status TEXT NOT NULL DEFAULT 'clean',
+    polished_source TEXT,
+    steps TEXT NOT NULL DEFAULT '[]',
     created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_history_lookup
@@ -181,6 +183,12 @@ class Store:
     def _init_schema(self) -> None:
         with self._connect() as conn:
             conn.executescript(SCHEMA)
+            # Light migrations for pre-existing databases.
+            cols = {row[1] for row in conn.execute("PRAGMA table_info(history)")}
+            if "polished_source" not in cols:
+                conn.execute("ALTER TABLE history ADD COLUMN polished_source TEXT")
+            if "steps" not in cols:
+                conn.execute("ALTER TABLE history ADD COLUMN steps TEXT NOT NULL DEFAULT '[]'")
 
     # ------------------------------------------------------------------ terms
     @staticmethod
@@ -763,6 +771,8 @@ class Store:
             run_id=row["run_id"],
             edited=bool(row["edited"]),
             guard_status=row["guard_status"],
+            polished_source=row["polished_source"] if "polished_source" in row.keys() else None,
+            steps=(json.loads(row["steps"]) if "steps" in row.keys() and row["steps"] else []),
             created_at=row["created_at"],
         )
 
@@ -774,14 +784,15 @@ class Store:
             conn.execute(
                 """INSERT INTO history (id, brand, version, source_lang, target_lang, domain,
                    source_text, draft_text, final_text, persona_id, model, run_id, edited,
-                   guard_status, created_at)
-                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                   guard_status, polished_source, steps, created_at)
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                 (
                     record.id, record.brand, record.version, record.source_lang,
                     record.target_lang, record.domain, record.source_text,
                     record.draft_text, record.final_text, record.persona_id,
                     record.model, record.run_id, 1 if record.edited else 0,
-                    record.guard_status, record.created_at,
+                    record.guard_status, record.polished_source,
+                    json.dumps(record.steps, ensure_ascii=False), record.created_at,
                 ),
             )
         return record

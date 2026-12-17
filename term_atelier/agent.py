@@ -238,7 +238,10 @@ class AgentRunner:
         self._step(run, "final", "完成", _preview(result.translation))
 
         # 7. record the conversation for history + persona distillation
-        entry = self.orchestrator.record_history(request, result, draft=draft, run_id=run.id)
+        entry = self.orchestrator.record_history(
+            request, result, draft=draft, run_id=run.id,
+            steps=[st.model_dump(mode="json") for st in run.steps],
+        )
         if entry is not None:
             result = result.model_copy(update={"history_id": entry.id})
         return result

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -88,6 +88,23 @@ class Document(_Base):
     content: str = ""
     learned_at: str = ""
     created_at: str = ""
+
+
+class Product(_Base):
+    """A product line (brand) the workbench can scope terms/personas to."""
+
+    id: str = Field(min_length=1)
+    name: str = ""
+    versions: list[str] = Field(default_factory=list)
+    domains: list[str] = Field(default_factory=list)
+    note: str = ""
+
+
+def _default_products() -> list["Product"]:
+    return [Product(
+        id="kingdee_cloud_star", name="金蝶云星瀚", versions=["v8"],
+        domains=["财务", "供应链", "制造", "平台"],
+    )]
 
 
 class PolishStyle(_Base):
@@ -220,6 +237,8 @@ class HistoryEntry(_Base):
     run_id: str | None = None
     edited: bool = False
     guard_status: GuardStatus = "clean"
+    polished_source: str | None = None
+    steps: list[dict[str, Any]] = Field(default_factory=list)
     created_at: str = ""
 
 
@@ -415,4 +434,5 @@ class AppConfig(_Base):
     embedding: EmbeddingSettings = Field(default_factory=EmbeddingSettings)
     retrieval: RetrievalSettings = Field(default_factory=RetrievalSettings)
     polish: PolishSettings = Field(default_factory=PolishSettings)
+    products: list[Product] = Field(default_factory=_default_products)
     enabled_plugins: list[str] | None = None

@@ -104,3 +104,24 @@ def test_polish_styles_settings_roundtrip(tmp_path: Path):
     got = client.get("/api/settings").json()["config"]["polish"]
     assert got["default_style"] == "standup"
     assert got["styles"][0]["label"] == "站会"
+
+
+def test_history_keeps_polish_and_steps(orchestrator, store, fake_backend):
+    agent = AgentRunner(orchestrator)
+    run = agent.submit(AgentTranslateRequest(
+        text="凭证没过，看看咋回事", brand="kingdee_cloud_star", version="v8",
+        polish=True, deep=False,
+    ))
+    for _ in range(200):
+        run = agent.get(run.id)
+        if run.status in ("done", "error"):
+            break
+        time.sleep(0.02)
+    assert run.status == "done"
+    entries = store.list_history("kingdee_cloud_star", "v8")
+    assert entries
+    entry = entries[0]
+    assert entry.polished_source
+    assert entry.run_id == run.id
+    kinds = [step["kind"] for step in entry.steps]
+    assert "polish" in kinds and "final" in kinds
