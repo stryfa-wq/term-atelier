@@ -29,6 +29,7 @@
     translate: {
       source: 'zh', target: 'en', domain: '', persona: '',
       text: '', result: null, busy: false, deep: true, run: null,
+      polish: false, country: '',
     },
     history: { q: '', editedOnly: false, limit: 50, items: [], total: 0 },
     learn: {
@@ -575,6 +576,7 @@
 
   // =================================================================== translate
   const AGENT_STEP_META = {
+    polish:   { icon: '✳', label: '润色' },
     retrieve: { icon: '◈', label: '检索' },
     plan:     { icon: '◇', label: '规划' },
     draft:    { icon: '✎', label: '初稿' },
@@ -608,6 +610,7 @@
 
     const counter = el('span', { class: 'small muted' }, `${t.text.length} 字符`);
     const deepToggle = el('input', { type: 'checkbox', checked: t.deep !== false, onchange: (e) => { t.deep = e.target.checked; } });
+    const polishToggle = el('input', { type: 'checkbox', checked: !!t.polish, onchange: (e) => { t.polish = e.target.checked; } });
 
     const trajectory = el('div', { class: 'trajectory', id: 'trajectory' });
     const answer = el('div', { class: 'agent-answer', id: 'agent-answer' });
@@ -636,6 +639,7 @@
           el('p', { class: 'card-sub' }, '一个窗口：输入原文，后台逐步检索/规划/起草/校订/守卫，最终译文直接写在下面。')),
         el('div', { class: 'row row-tight' },
           el('label', { class: 'inline-toggle' }, deepToggle, '深度思考（多轮自校订）'),
+          el('label', { class: 'inline-toggle', title: '翻译前先用原文语言把工单写得更礼貌清晰（加问候/谢谢、修错别字），意思和编号不变' }, polishToggle, '先润色原文'),
           el('button', {
             class: 'btn sm ghost', title: '交换语言', onclick: () => {
               const tmp = t.source; t.source = t.target; t.target = tmp;
@@ -688,15 +692,28 @@
       )
     );
 
+    // Target countries come from enabled plugins' locale packs.
+    let countryOptions = [];
+    try {
+      const pluginList = await api('/api/plugins');
+      const set = new Set();
+      (pluginList.plugins || []).forEach((pl) => (pl.countries || []).forEach((c) => set.add(c)));
+      countryOptions = Array.from(set).sort();
+    } catch (_) { /* optional */ }
+    const countrySelect = el('select', { class: 'input', onchange: (e) => { t.country = e.target.value; } },
+      el('option', { value: '', selected: !t.country }, '自动（不限定地区）'),
+      countryOptions.map((c) => el('option', { value: c, selected: c === t.country }, c)));
+
     // 偏好收进翻译窗口内部，主页只剩一个干净的翻译界面
     const prefs = el('details', { class: 'prompt', style: 'margin-top:12px' },
-      el('summary', {}, '翻译偏好（人设 / 业务域）——一般不用动，自动选择就能用'),
+      el('summary', {}, '翻译偏好（人设 / 业务域 / 目标地区）——一般不用动，自动选择就能用'),
       el('div', { class: 'row', style: 'margin-top:10px;align-items:flex-end' },
         el('label', { class: 'field' }, el('span', { class: 'lbl' }, '人设'), personaSelect),
         el('label', { class: 'field' }, el('span', { class: 'lbl' }, '业务域（可选）'),
           el('input', { class: 'input', placeholder: '如 财务 / 供应链 / 平台', value: t.domain,
             oninput: (e) => { t.domain = e.target.value; refreshModelTag(); } })
-        )
+        ),
+        el('label', { class: 'field' }, el('span', { class: 'lbl' }, '目标地区（禁词检测）'), countrySelect)
       )
     );
     windowCard.append(prefs);
@@ -755,6 +772,11 @@
       };
       answerBox.append(editBtn);
     }
+    if (result.polished_source) {
+      container.append(el('details', { class: 'prompt', style: 'margin-bottom:8px' },
+        el('summary', {}, '已先润色原文（礼貌 / 清晰），下面是润色后的原文'),
+        el('p', { class: 'small', style: 'margin:8px 0 0;white-space:pre-wrap' }, result.polished_source)));
+    }
     container.append(
       el('div', { class: 'answer-head' },
         el('span', { class: `tag ${result.guard_status}` }, `守卫：${GUARD_LABEL[result.guard_status] || result.guard_status}`),
@@ -793,6 +815,7 @@
           brand: state.brand, version: state.version,
           domain: t.domain.trim() || null,
           persona_id: t.persona || null,
+          polish: !!t.polish, country: t.country || null,
           deep: t.deep !== false, max_rounds: 2, show_prompt: false,
         },
       });
@@ -1836,6 +1859,10 @@
 
     // Reference already-maintained personas: the plugin bundles them, but the
     // personas themselves stay editable in the persona library.
+    const bannedText = el('textarea', { class: 'input', rows: 4,
+      placeholder: '每行一个禁词：词 | 国家(* 为所有地区) | 说明\n例如：guys | * | 客户沟通避免过度口语',
+    }, (d.banned || []).map((b) => `${b.word} | ${b.country || '*'} | ${b.note || ''}`).join('\n'));
+
     const refs = new Set((d.persona_refs || []).map(String));
     const personaChecks = localPersonas.map((p) => el('label',
       { style: 'display:flex;gap:8px;align-items:center;padding:3px 0' },
@@ -1868,6 +1895,7 @@
       el('label', { class: 'field' }, el('span', { class: 'lbl' }, '术语（每行一条：源 => 目标 | 域 | 别名）'), termsText),
       el('label', { class: 'field' }, el('span', { class: 'lbl' }, '引用已维护的人设（勾选即随插件打包；人设本身仍在「人设」页维护）'), personaPicker),
       el('label', { class: 'field' }, el('span', { class: 'lbl' }, '插件自带人设（每行：名称 | 语言对 | 系统提示词，适合打包分享）'), personasText),
+      el('label', { class: 'field' }, el('span', { class: 'lbl' }, '地区禁词（每行：词 | 国家 | 说明；翻译结果命中会在守卫里警告）'), bannedText),
       el('p', { class: 'small muted', style: 'margin:0' }, '保存后立即生效，不需要重启。'),
     );
     openModal({
@@ -1904,9 +1932,15 @@
           const personaRefs = Array.from(personaPicker.querySelectorAll('input[type=checkbox]'))
             .filter((box) => box.checked)
             .map((box) => box.getAttribute('data-pid'));
+          const banned = bannedText.value.split('\n').map((line) => {
+            const parts = line.split('|').map((x) => x.trim());
+            if (!parts[0]) return null;
+            return { word: parts[0], country: (parts[1] || '*').toUpperCase(), note: parts[2] || '' };
+          }).filter(Boolean);
           const payload = {
             id,
             persona_refs: personaRefs,
+            banned,
             name: fields.name.value.trim(),
             version: fields.version.value.trim() || '0.1.0',
             description: fields.description.value.trim(),

@@ -96,6 +96,17 @@ class AgentRunner:
         run.updated_at = self._now()
 
     def _run_loop(self, run: AgentRun, request: AgentTranslateRequest) -> TranslationResult:
+        polished_source: str | None = None
+        if request.polish:
+            # Optional pre-step: rewrite the source in its own language so the
+            # ticket reads politely and clearly before any translation happens.
+            t0 = time.monotonic()
+            polished_source = self.orchestrator.polish_source(request)
+            self._step(
+                run, "polish", "先润色原文（礼貌 / 清晰）",
+                f"原文：{_preview(request.text)}\n润色后：{_preview(polished_source)}", t0,
+            )
+            request = request.model_copy(update={"text": polished_source})
         ctx = self.orchestrator.build_context(request)
         terms = ctx["term_hits"]
         corrections = ctx["memory_hits"]
@@ -208,6 +219,8 @@ class AgentRunner:
 
         # 5. guards
         result = self.orchestrator.finalize(request, ctx, final_draft)
+        if polished_source:
+            result = result.model_copy(update={"polished_source": polished_source})
         if review_failure:
             result = result.model_copy(update={
                 "guard_notes": [

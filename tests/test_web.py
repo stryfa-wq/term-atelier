@@ -81,7 +81,7 @@ def test_translate_demo_mode_returns_guarded_result(client: TestClient):
     assert "Cost Center" in payload["translation"]
     assert payload["guard_status"] == "clean"
     assert {hit["source_term"] for hit in payload["term_hits"]} >= {"凭证", "成本中心"}
-    assert payload["persona"]["name"] in ("ERP 技术顾问", "英语 ERP 支持工程师")
+    assert payload["persona"]["name"] in ("ERP 技术顾问", "英语 ERP 支持工程师", "正式支持邮件")
     assert "成本中心 => Cost Center" in payload["prompt_system"]
 
 

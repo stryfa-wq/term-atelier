@@ -3,27 +3,124 @@
   "name": "德国 ERP 术语包",
   "version": "0.1.0",
   "description": "面向德语客户的 ERP 术语与表达补充，适用于海外运维邮件、工单与培训材料。",
-  "countries": ["DE", "AT", "CH"],
-  "brands": ["*"],
-  "versions": ["*"],
-  "source_langs": ["zh", "en"],
-  "target_langs": ["de"],
+  "countries": [
+    "DE",
+    "AT",
+    "CH"
+  ],
+  "brands": [
+    "*"
+  ],
+  "versions": [
+    "*"
+  ],
+  "source_langs": [
+    "zh",
+    "en"
+  ],
+  "target_langs": [
+    "de"
+  ],
   "prompt": "与德语客户沟通时使用 Sie 尊称，句子简洁直接，避免英语缩写与口语化表达；保留产品名、菜单路径与错误码原文。",
   "terms": [
-    {"source_term": "成本中心", "target_term": "Kostenstelle", "source_lang": "zh", "target_lang": "de", "domain": "财务"},
-    {"source_term": "会计科目", "target_term": "Sachkonto", "source_lang": "zh", "target_lang": "de", "domain": "财务"},
-    {"source_term": "凭证", "target_term": "Beleg", "source_lang": "zh", "target_lang": "de", "domain": "财务"},
-    {"source_term": "总账", "target_term": "Hauptbuch", "source_lang": "zh", "target_lang": "de", "domain": "财务"},
-    {"source_term": "物料清单", "target_term": "Stückliste", "source_lang": "zh", "target_lang": "de", "domain": "供应链"},
-    {"source_term": "采购订单", "target_term": "Bestellung", "source_lang": "zh", "target_lang": "de", "domain": "供应链"},
-    {"source_term": "库存", "target_term": "Bestand", "source_lang": "zh", "target_lang": "de", "domain": "供应链"},
-    {"source_term": "工作流", "target_term": "Workflow", "source_lang": "zh", "target_lang": "de", "domain": "平台"},
-    {"source_term": "反审核", "target_term": "Freigabe aufheben", "source_lang": "zh", "target_lang": "de", "domain": "平台"},
-    {"source_term": "Cost Center", "target_term": "Kostenstelle", "source_lang": "en", "target_lang": "de", "domain": "财务"},
-    {"source_term": "Voucher", "target_term": "Beleg", "source_lang": "en", "target_lang": "de", "domain": "财务"},
-    {"source_term": "Bill of Materials (BOM)", "target_term": "Stückliste", "source_lang": "en", "target_lang": "de", "domain": "供应链"},
-    {"source_term": "Purchase Order", "target_term": "Bestellung", "source_lang": "en", "target_lang": "de", "domain": "供应链"},
-    {"source_term": "Approval Process", "target_term": "Freigabeprozess", "source_lang": "en", "target_lang": "de", "domain": "平台"}
+    {
+      "source_term": "成本中心",
+      "target_term": "Kostenstelle",
+      "source_lang": "zh",
+      "target_lang": "de",
+      "domain": "财务"
+    },
+    {
+      "source_term": "会计科目",
+      "target_term": "Sachkonto",
+      "source_lang": "zh",
+      "target_lang": "de",
+      "domain": "财务"
+    },
+    {
+      "source_term": "凭证",
+      "target_term": "Beleg",
+      "source_lang": "zh",
+      "target_lang": "de",
+      "domain": "财务"
+    },
+    {
+      "source_term": "总账",
+      "target_term": "Hauptbuch",
+      "source_lang": "zh",
+      "target_lang": "de",
+      "domain": "财务"
+    },
+    {
+      "source_term": "物料清单",
+      "target_term": "Stückliste",
+      "source_lang": "zh",
+      "target_lang": "de",
+      "domain": "供应链"
+    },
+    {
+      "source_term": "采购订单",
+      "target_term": "Bestellung",
+      "source_lang": "zh",
+      "target_lang": "de",
+      "domain": "供应链"
+    },
+    {
+      "source_term": "库存",
+      "target_term": "Bestand",
+      "source_lang": "zh",
+      "target_lang": "de",
+      "domain": "供应链"
+    },
+    {
+      "source_term": "工作流",
+      "target_term": "Workflow",
+      "source_lang": "zh",
+      "target_lang": "de",
+      "domain": "平台"
+    },
+    {
+      "source_term": "反审核",
+      "target_term": "Freigabe aufheben",
+      "source_lang": "zh",
+      "target_lang": "de",
+      "domain": "平台"
+    },
+    {
+      "source_term": "Cost Center",
+      "target_term": "Kostenstelle",
+      "source_lang": "en",
+      "target_lang": "de",
+      "domain": "财务"
+    },
+    {
+      "source_term": "Voucher",
+      "target_term": "Beleg",
+      "source_lang": "en",
+      "target_lang": "de",
+      "domain": "财务"
+    },
+    {
+      "source_term": "Bill of Materials (BOM)",
+      "target_term": "Stückliste",
+      "source_lang": "en",
+      "target_lang": "de",
+      "domain": "供应链"
+    },
+    {
+      "source_term": "Purchase Order",
+      "target_term": "Bestellung",
+      "source_lang": "en",
+      "target_lang": "de",
+      "domain": "供应链"
+    },
+    {
+      "source_term": "Approval Process",
+      "target_term": "Freigabeprozess",
+      "source_lang": "en",
+      "target_lang": "de",
+      "domain": "平台"
+    }
   ],
   "personas": [
     {
@@ -32,8 +129,28 @@
       "register": "formal",
       "system_prompt": "Du bist ein erfahrener ERP-Berater und schreibst auf Deutsch für Kunden in Deutschland, Österreich und der Schweiz. Antworte sachlich, präzise und in der Sie-Form. Behalte Produktnamen, Menüpfade und Fehlercodes unverändert bei und gib nur die Übersetzung aus.",
       "examples": [
-        {"source": "请检查成本中心是否已启用。", "target": "Bitte prüfen Sie, ob die Kostenstelle aktiviert ist."}
+        {
+          "source": "请检查成本中心是否已启用。",
+          "target": "Bitte prüfen Sie, ob die Kostenstelle aktiviert ist."
+        }
       ]
+    }
+  ],
+  "banned": [
+    {
+      "word": "Du",
+      "country": "DE",
+      "note": "ERP 正式客服用 Sie 称呼"
+    },
+    {
+      "word": "dein",
+      "country": "DE",
+      "note": "正式称呼用 Ihr/Ihre"
+    },
+    {
+      "word": "Hallo zusammen",
+      "country": "DE",
+      "note": "对客邮件用 Sehr geehrte Damen und Herren"
     }
   ]
 }

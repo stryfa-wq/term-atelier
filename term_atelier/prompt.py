@@ -156,3 +156,24 @@ def build_learning_messages(content: str, source_lang: str, target_lang: str) ->
         {"role": "system", "content": LEARNING_SYSTEM_PROMPT},
         {"role": "user", "content": user},
     ]
+
+
+POLISH_SYSTEM_PROMPT = """You rewrite a raw ERP support message before it gets translated.
+Rules:
+- Keep the SAME language as the input; do NOT translate.
+- Keep every number, error code, product name, menu path and code identifier exactly.
+- Make it clear and well structured; fix typos and broken punctuation.
+- Add the politeness a customer-facing message needs in that culture: a short
+  greeting, please/thank-you where natural — without changing the meaning or
+  adding facts.
+- Output ONLY the rewritten text, no explanations, no quotes."""
+
+
+def build_polish_messages(*, text: str, source_lang: str, persona=None) -> list[dict[str, str]]:
+    system = POLISH_SYSTEM_PROMPT
+    if persona is not None and persona.system_prompt:
+        system += f"\n\nVoice to follow: {persona.system_prompt.strip()[:400]}"
+    return [
+        {"role": "system", "content": system},
+        {"role": "user", "content": text},
+    ]

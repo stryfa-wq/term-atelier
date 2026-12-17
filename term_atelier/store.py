@@ -914,6 +914,39 @@ class Store:
 def _seed_personas() -> list[Persona]:
     return [
         Persona(
+            id="persona_support_email_formal",
+            brand="*",
+            version="*",
+            name="正式支持邮件",
+            lang_pair="zh-en",
+            tone="formal",
+            system_prompt=(
+                "You are writing a formal customer support email. Structure: "
+                "greeting, what was done, next steps, closing (Best regards). "
+                "Use complete sentences, no contractions, British or American "
+                "spelling consistently; quote error codes and log snippets exactly."
+            ),
+            origin="seed",
+            readonly=True,
+        ),
+        Persona(
+            id="persona_support_chat_casual",
+            brand="*",
+            version="*",
+            name="客服群聊口语",
+            lang_pair="zh-en",
+            tone="casual",
+            system_prompt=(
+                "You are replying to an overseas customer in a support chat. "
+                "Sound like a friendly, competent human agent: short sentences, "
+                "natural contractions (we'll, it's), a warm opener and a polite "
+                "thanks when it fits. Avoid stiff corporate phrasing and never "
+                "overpromise; keep error codes and menu paths verbatim."
+            ),
+            origin="seed",
+            readonly=True,
+        ),
+        Persona(
             id="persona_erp_consultant",
             brand="*",
             version="*",

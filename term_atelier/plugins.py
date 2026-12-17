@@ -32,6 +32,13 @@ class PluginTerm:
 
 
 @dataclass
+class PluginBanned:
+    word: str
+    country: str = "*"
+    note: str = ""
+
+
+@dataclass
 class Plugin:
     id: str
     name: str
@@ -48,6 +55,7 @@ class Plugin:
     # ids of locally-maintained personas this plugin bundles (references, not
     # copies: the personas stay editable in the persona library).
     persona_refs: list[str] = field(default_factory=list)
+    banned: list[PluginBanned] = field(default_factory=list)
     path: str = ""
     error: str | None = None
     hook: Callable[[dict[str, Any]], Any] | None = None
@@ -122,6 +130,9 @@ class Plugin:
                 for t in self.terms
             ],
             "persona_refs": list(self.persona_refs),
+            "banned": [
+                {"word": b.word, "country": b.country, "note": b.note} for b in self.banned
+            ],
             "personas": [
                 {
                     "name": p.name,
@@ -210,6 +221,15 @@ def _load_plugin(manifest_path: Path) -> Plugin:
         terms=terms,
         personas=personas,
         persona_refs=_str_list(raw.get("persona_refs")),
+        banned=[
+            PluginBanned(
+                word=str(item.get("word") or "").strip(),
+                country=str(item.get("country") or "*").strip().upper() or "*",
+                note=str(item.get("note") or ""),
+            )
+            for item in (raw.get("banned") or [])
+            if isinstance(item, dict) and str(item.get("word") or "").strip()
+        ],
         path=str(manifest_path.parent),
     )
     hooks_path = manifest_path.parent / "hooks.py"

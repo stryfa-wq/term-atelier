@@ -2010,5 +2010,27 @@
         }
       ]
     }
+  ],
+  "banned": [
+    {
+      "word": "guys",
+      "country": "*",
+      "note": "客户沟通避免过度口语的称呼"
+    },
+    {
+      "word": "gonna",
+      "country": "*",
+      "note": "书面支持用语用 going to"
+    },
+    {
+      "word": "wanna",
+      "country": "*",
+      "note": "书面支持用语用 want to"
+    },
+    {
+      "word": "ASAP",
+      "country": "US",
+      "note": "对客邮件建议用 as soon as possible，ASAP 易显催促"
+    }
   ]
 }

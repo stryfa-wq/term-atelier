@@ -99,6 +99,10 @@ class TranslationRequest(_Base):
     domain: str | None = None
     persona_id: str | None = None
     show_prompt: bool = False
+    # Pre-polish the source (politeness/clarity) before translating.
+    polish: bool = False
+    # Target country for locale-specific banned-word checks (US/DE/JP/...).
+    country: str | None = None
 
 
 class TranslationResult(_Base):
@@ -112,6 +116,7 @@ class TranslationResult(_Base):
     persona: Persona | None = None
     guard_status: GuardStatus = "clean"
     guard_notes: list[str] = Field(default_factory=list)
+    polished_source: str | None = None
     backend: str = ""
     model: str = ""
     prompt_system: str | None = None
@@ -120,7 +125,7 @@ class TranslationResult(_Base):
 
 
 AgentStepKind = Literal[
-    "retrieve", "plan", "draft", "review", "guards", "final", "error", "info"
+    "polish", "retrieve", "plan", "draft", "review", "guards", "final", "error", "info"
 ]
 AgentRunStatus = Literal["queued", "running", "done", "error"]
 

@@ -39,11 +39,11 @@ def test_translate_injects_terms_corrections_and_persona(store, orchestrator, fa
     assert result.guard_notes == []
     assert [hit.source_term for hit in result.term_hits] == ["成本中心"]
     assert [hit.source_span for hit in result.memory_hits] == ["凭证"]
-    assert result.persona is not None and result.persona.name == "ERP 技术顾问"
+    assert result.persona is not None and result.persona.name == "正式支持邮件"
     system_prompt = fake_backend.calls[0][0]["content"]
     assert "成本中心 => Cost Center" in system_prompt
     assert "do not use: Certificate" in system_prompt
-    assert "资深 ERP 技术顾问" in system_prompt
+    assert "formal customer support email" in system_prompt
     assert result.prompt_system == system_prompt
     user_message = fake_backend.calls[0][1]
     assert user_message == {"role": "user", "content": "请检查凭证的成本中心"}

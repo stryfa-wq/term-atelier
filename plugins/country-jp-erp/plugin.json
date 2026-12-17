@@ -3,25 +3,108 @@
   "name": "日本 ERP 术语包",
   "version": "0.1.0",
   "description": "面向日本客户的 ERP 术语与敬语表达补充。",
-  "countries": ["JP"],
-  "brands": ["*"],
-  "versions": ["*"],
-  "source_langs": ["zh", "en"],
-  "target_langs": ["ja"],
+  "countries": [
+    "JP"
+  ],
+  "brands": [
+    "*"
+  ],
+  "versions": [
+    "*"
+  ],
+  "source_langs": [
+    "zh",
+    "en"
+  ],
+  "target_langs": [
+    "ja"
+  ],
   "prompt": "面向日本客户使用丁寧語（です・ます調），避免过度口语；保留产品名、菜单路径与错误码原文。",
   "terms": [
-    {"source_term": "成本中心", "target_term": "原価部門", "source_lang": "zh", "target_lang": "ja", "domain": "财务"},
-    {"source_term": "会计科目", "target_term": "勘定科目", "source_lang": "zh", "target_lang": "ja", "domain": "财务"},
-    {"source_term": "凭证", "target_term": "伝票", "source_lang": "zh", "target_lang": "ja", "domain": "财务"},
-    {"source_term": "总账", "target_term": "総勘定元帳", "source_lang": "zh", "target_lang": "ja", "domain": "财务"},
-    {"source_term": "物料清单", "target_term": "部品表", "source_lang": "zh", "target_lang": "ja", "domain": "供应链"},
-    {"source_term": "采购订单", "target_term": "発注書", "source_lang": "zh", "target_lang": "ja", "domain": "供应链"},
-    {"source_term": "库存", "target_term": "在庫", "source_lang": "zh", "target_lang": "ja", "domain": "供应链"},
-    {"source_term": "工作流", "target_term": "ワークフロー", "source_lang": "zh", "target_lang": "ja", "domain": "平台"},
-    {"source_term": "反审核", "target_term": "承認取消", "source_lang": "zh", "target_lang": "ja", "domain": "平台"},
-    {"source_term": "Cost Center", "target_term": "原価部門", "source_lang": "en", "target_lang": "ja", "domain": "财务"},
-    {"source_term": "Voucher", "target_term": "伝票", "source_lang": "en", "target_lang": "ja", "domain": "财务"},
-    {"source_term": "Purchase Order", "target_term": "発注書", "source_lang": "en", "target_lang": "ja", "domain": "供应链"}
+    {
+      "source_term": "成本中心",
+      "target_term": "原価部門",
+      "source_lang": "zh",
+      "target_lang": "ja",
+      "domain": "财务"
+    },
+    {
+      "source_term": "会计科目",
+      "target_term": "勘定科目",
+      "source_lang": "zh",
+      "target_lang": "ja",
+      "domain": "财务"
+    },
+    {
+      "source_term": "凭证",
+      "target_term": "伝票",
+      "source_lang": "zh",
+      "target_lang": "ja",
+      "domain": "财务"
+    },
+    {
+      "source_term": "总账",
+      "target_term": "総勘定元帳",
+      "source_lang": "zh",
+      "target_lang": "ja",
+      "domain": "财务"
+    },
+    {
+      "source_term": "物料清单",
+      "target_term": "部品表",
+      "source_lang": "zh",
+      "target_lang": "ja",
+      "domain": "供应链"
+    },
+    {
+      "source_term": "采购订单",
+      "target_term": "発注書",
+      "source_lang": "zh",
+      "target_lang": "ja",
+      "domain": "供应链"
+    },
+    {
+      "source_term": "库存",
+      "target_term": "在庫",
+      "source_lang": "zh",
+      "target_lang": "ja",
+      "domain": "供应链"
+    },
+    {
+      "source_term": "工作流",
+      "target_term": "ワークフロー",
+      "source_lang": "zh",
+      "target_lang": "ja",
+      "domain": "平台"
+    },
+    {
+      "source_term": "反审核",
+      "target_term": "承認取消",
+      "source_lang": "zh",
+      "target_lang": "ja",
+      "domain": "平台"
+    },
+    {
+      "source_term": "Cost Center",
+      "target_term": "原価部門",
+      "source_lang": "en",
+      "target_lang": "ja",
+      "domain": "财务"
+    },
+    {
+      "source_term": "Voucher",
+      "target_term": "伝票",
+      "source_lang": "en",
+      "target_lang": "ja",
+      "domain": "财务"
+    },
+    {
+      "source_term": "Purchase Order",
+      "target_term": "発注書",
+      "source_lang": "en",
+      "target_lang": "ja",
+      "domain": "供应链"
+    }
   ],
   "personas": [
     {
@@ -30,8 +113,18 @@
       "register": "formal",
       "system_prompt": "あなたはERP導入・運用の専門家です。日本の顧客向けに、丁寧で簡潔な日本語（です・ます調）で回答してください。製品名、メニューパス、エラーコードは原文のまま保持し、翻訳文のみを出力してください。",
       "examples": [
-        {"source": "请检查成本中心是否已启用。", "target": "原価部門が有効になっているか確認してください。"}
+        {
+          "source": "请检查成本中心是否已启用。",
+          "target": "原価部門が有効になっているか確認してください。"
+        }
       ]
+    }
+  ],
+  "banned": [
+    {
+      "word": "ありがとうね",
+      "country": "JP",
+      "note": "对客书面用 ありがとうございます"
     }
   ]
 }

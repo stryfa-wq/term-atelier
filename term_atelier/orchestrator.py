@@ -156,6 +156,7 @@ class Orchestrator:
             "pair": pair, "term_hits": term_hits, "memory_hits": memory_hits,
             "plugins": plugins, "persona": persona, "messages": messages,
             "addenda": addenda,
+            "banned": [item for plugin in plugins for item in plugin.banned],
             "semantic_terms": semantic_terms,
             "history_examples": history_examples,
             "retrieval": {
@@ -241,6 +242,7 @@ class Orchestrator:
             term_hits=term_hits, memory_hits=memory_hits,
             quality=self.config.quality,
             source_lang=request.source_lang, target_lang=request.target_lang,
+            banned=context.get("banned"), country=request.country,
         )
         return TranslationResult(
             translation=guarded,
@@ -256,6 +258,10 @@ class Orchestrator:
 
     def translate(self, request: TranslationRequest) -> TranslationResult:
         """One-shot translation (no visible trajectory)."""
+        polished_source = None
+        if request.polish:
+            polished_source = self.polish_source(request)
+            request = request.model_copy(update={"text": polished_source})
         context = self.build_context(request)
         chunks = self.split_chunks(request.text)
         if len(chunks) > 1:
@@ -271,7 +277,27 @@ class Orchestrator:
         entry = self.record_history(request, result, draft=translation)
         if entry is not None:
             result = result.model_copy(update={"history_id": entry.id})
+        if polished_source:
+            result = result.model_copy(update={"polished_source": polished_source})
         return result
+
+    def polish_source(self, request: TranslationRequest) -> str:
+        """Rewrite the source in its own language: clearer, service-polite."""
+        from .prompt import build_polish_messages
+
+        persona = self._resolve_persona(
+            request, lang_pair(request.source_lang, request.target_lang)
+        )
+        polished = self.backend.complete(
+            build_polish_messages(
+                text=request.text, source_lang=request.source_lang, persona=persona
+            ),
+            source_text=request.text, target_lang=request.source_lang,
+            source_lang=request.source_lang, term_hits=[], memory_hits=[],
+            persona=persona, domain=request.domain, brand=request.brand,
+            version=request.version, task="draft",
+        ).strip()
+        return polished or request.text
 
     def _complete(self, context: dict, request: TranslationRequest, *, text: str | None = None) -> str:
         return self.backend.complete(
