@@ -496,7 +496,8 @@ details.prompt pre { margin: 0; padding: 0 14px 14px; font-family: var(--mono); 
 .agent-topline { display: flex; align-items: center; flex-wrap: wrap; row-gap: 6px; gap: 10px; padding: 10px 22px; border-bottom: 1px solid var(--line); background: rgba(234, 229, 217, .3); }
 .agent-topline .spacer, .agent-controls .spacer, .agent-actions .spacer { flex: 1; }
 textarea.agent-input {
-  width: 100%; border: 0; border-radius: 0; padding: 18px 22px; min-height: 140px;
+  /* 默认约 A4 竖版高度（96dpi 下 794px，按卡片宽度取 720px）；底边可拖拽自由调高/调矮 */
+  width: 100%; border: 0; border-radius: 0; padding: 18px 22px; height: 720px; min-height: 120px;
   font-size: 16px; line-height: 1.7; background: var(--card); resize: vertical;
   /* 原文输入区：跟随「原文区字体」设置（auto = 按翻译页源语言选栈） */
   font-family: var(--font-src, var(--sans));
@@ -533,7 +534,7 @@ textarea.agent-input:focus { box-shadow: none; background: var(--card); }
 @media (max-width: 640px) {
   .agent-window > .card-head { padding: 14px 16px; }
   .agent-topline, .agent-controls, .agent-status, .trajectory, .agent-answer { padding-left: 16px; padding-right: 16px; }
-  textarea.agent-input { padding: 14px 16px; }
+  textarea.agent-input { padding: 14px 16px; height: 46vh; }
   .answer-text { font-size: 15px; }
 }
 

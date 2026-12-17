@@ -966,6 +966,19 @@
     }, t.text);
 
     const counter = el('span', { class: 'small muted' }, `${t.text.length} 字符`);
+    // 原文框高度：默认约 A4，可拖底边调高；拖动结果记在本机，「↕ A4」一键复位。
+    const LS_H = 'ta.agent_h';
+    const savedH = parseInt(localStorage.getItem(LS_H) || '0', 10);
+    if (savedH >= 120) textArea.style.height = `${savedH}px`;
+    let hTimer = null;
+    new ResizeObserver(() => {
+      clearTimeout(hTimer);
+      hTimer = setTimeout(() => localStorage.setItem(LS_H, String(textArea.offsetHeight)), 300);
+    }).observe(textArea);
+    const heightReset = el('button', {
+      class: 'btn sm ghost', title: '恢复默认 A4 高度',
+      onclick: () => { textArea.style.height = ''; localStorage.removeItem(LS_H); },
+    }, '↕ A4');
     const deepToggle = el('input', { type: 'checkbox', checked: t.deep !== false, onchange: (e) => { t.deep = e.target.checked; } });
     const polishStyleSelect = el('select', { class: 'input', style: 'height:28px;padding:3px 8px;font-size:12.5px;width:auto;max-width:150px',
       onchange: (e) => { t.polish_style = e.target.value; } },
@@ -1051,6 +1064,7 @@
       ),
       el('div', { class: 'agent-controls' },
         counter,
+        heightReset,
         el('span', { class: 'shortcut-hint' }, 'Ctrl/Cmd+Enter 翻译'),
         el('span', { class: 'spacer' }), runBtn,
       ),
