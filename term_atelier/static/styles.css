@@ -543,31 +543,56 @@ textarea.agent-input::placeholder { font-size: 12.5px; line-height: 1.7; color: 
 .answer-head { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
 .answer-text { font-family: var(--font-dst, var(--serif)); font-size: var(--answer-fs, 17px); line-height: 1.85; color: var(--answer-color, var(--ink)); white-space: pre-wrap; word-break: break-word; }
 
-/* 原文框上方工具条：Aa 字体 / 字号 | 颜色圆点 | 格式刷 复制 */
-.ta-tools {
-  display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
-  padding: 6px 14px; border-bottom: 1px solid var(--line); background: transparent;
+/* Aa 样式按钮与复制/粘贴：挤在语言对同一栏（agent-topline），样式设置收进 Aa 面板 */
+.ta-aa {
+  font-family: var(--serif); font-weight: 700; font-size: 15px; line-height: 1;
+  width: 30px; height: 26px; border: 1px solid var(--line-2); border-radius: 6px;
+  background: var(--card); color: var(--ink-2); padding: 0;
 }
-.ta-tools .spacer { flex: 1; }
-.ta-tool-lbl {
-  font-family: var(--serif); font-size: 13px; font-weight: 700; color: var(--ink-3);
-  margin-right: 2px; user-select: none;
+.ta-aa:hover { border-color: var(--teal); color: var(--teal); }
+.ta-aa.active { border-color: var(--teal); background: var(--teal-wash); color: var(--teal-ink); }
+.agent-topline .ta-sep { width: 1px; height: 18px; background: var(--line-2); margin: 0 4px; flex: none; }
+.agent-topline .btn.sm { height: 26px; padding: 0 10px; font-size: 12px; }
+
+/* Aa 样式面板：字体（自动按语种分别设置 / 固定语种）、字号预设+自定义、颜色预设+自定义 */
+.ta-panel {
+  position: fixed; z-index: 95; width: 330px; padding: 14px;
+  background: var(--card); border: 1px solid var(--line-2); border-radius: 10px;
+  box-shadow: var(--shadow);
 }
-/* select.input 的 width:100% 优先级更高，这里必须用 select.ta-tool-sel 压过它 */
-.ta-tools select.ta-tool-sel {
-  width: auto; height: 24px; padding: 1px 4px; font-size: 12px;
-  border-color: var(--line); background: var(--card); border-radius: 5px;
+.ta-panel[hidden] { display: none; }
+.ta-panel h4 { margin: 0 0 6px; font-size: 11px; letter-spacing: .1em; color: var(--ink-3); font-weight: 600; }
+.ta-panel .ta-h2 { margin-top: 14px; }
+.ta-panel select {
+  width: 100%; height: 27px; font-size: 12.5px; padding: 2px 6px;
+  border: 1px solid var(--line); border-radius: 6px; background: var(--paper-2); color: var(--ink);
 }
-.ta-tools select.ta-tool-font { width: 96px; }
-.ta-tools select.ta-tool-size { width: 60px; }
-.ta-sep { width: 1px; height: 16px; background: var(--line-2); margin: 0 5px; flex: none; }
+.ta-panel .ta-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 10px; margin-top: 8px; }
+.ta-panel .ta-field { display: flex; flex-direction: column; gap: 3px; }
+.ta-panel .ta-field > span { font-size: 11px; color: var(--ink-3); }
+.ta-chips { display: flex; gap: 5px; flex-wrap: wrap; align-items: center; }
+.ta-chip {
+  min-width: 32px; height: 26px; padding: 0 6px; font-size: 12px;
+  border: 1px solid var(--line); border-radius: 6px; background: var(--paper-2); color: var(--ink-2);
+}
+.ta-chip:hover { border-color: var(--teal); }
+.ta-chip.active { border-color: var(--teal); background: var(--teal-wash); color: var(--teal-ink); }
+.ta-fs-custom {
+  width: 74px; height: 26px; font-size: 12px; padding: 2px 6px;
+  border: 1px solid var(--line); border-radius: 6px; background: var(--paper-2); color: var(--ink);
+}
+.ta-color-row { display: flex; align-items: center; gap: 7px; }
+.ta-color-row input[type="color"] {
+  width: 30px; height: 26px; padding: 2px; cursor: pointer;
+  border: 1px solid var(--line); border-radius: 6px; background: var(--paper-2);
+}
+.ta-panel .ta-apply { margin-top: 14px; width: 100%; height: 28px; }
 .ta-swatch {
   width: 15px; height: 15px; border-radius: 50%; padding: 0; flex: none;
   border: 1px solid rgba(128, 128, 128, .35); transition: transform .1s;
 }
 .ta-swatch:hover { transform: scale(1.15); }
 .ta-swatch.active { outline: 2px solid var(--teal); outline-offset: 2px; }
-.ta-tools .btn.sm { height: 24px; padding: 0 10px; font-size: 12px; }
 /* 原文 / 译文展示块与润色稿：分别跟随原文区 / 译文区字体 */
 .src-text { font-family: var(--font-src, var(--sans)); }
 .dst-text { font-family: var(--font-dst, var(--serif)); }

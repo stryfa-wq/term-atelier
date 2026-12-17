@@ -342,6 +342,8 @@
       const n = $(sel); if (n) n.value = f[key];
     });
     const tf = $('#ta-tool-font'); if (tf) tf.value = f.src;
+    // Aa 面板打开时，按语种字体选择框实时跟随。
+    $$('.ta-script-sel').forEach((s) => { s.value = f[s.dataset.script]; });
   }
   // 语言对切换后重算原文区 / 译文区字体变量。
   function updatePaneFonts() { applyFonts(); }
@@ -531,6 +533,18 @@
       }
     });
   }
+
+  // 点面板外任意处关闭 Aa 样式面板（全局只注册一次）。
+  // 注意：面板内按钮点击后会重建面板，冒泡到 document 时 target 已脱离 DOM，
+  // 这种情况（isConnected=false）属于内部点击，不能关面板。
+  document.addEventListener('click', (e) => {
+    const p = document.querySelector('.ta-panel:not([hidden])');
+    if (p && e.target.isConnected && !p.contains(e.target) && !e.target.closest('.ta-aa')) {
+      p.hidden = true;
+      const aa = document.querySelector('.ta-aa');
+      if (aa) aa.classList.remove('active');
+    }
+  });
 
   // ------------------------------------------------------------------ chrome
   const VIEW_META = {
@@ -1006,43 +1020,82 @@
       window.addEventListener('pointerup', up);
     });
     grip.addEventListener('dblclick', () => { textArea.style.height = ''; localStorage.removeItem(LS_H); });
-    // ---- 框上方工具条：字体 / 字号 / 颜色 / 格式刷 / 复制 ----
-    const SCRIPT_LABELS = { auto: '自动跟随', en: '拉丁', zh: '中文', ja: '日文', ko: '韩文', th: '泰文', ar: '阿拉伯', ru: '西里尔' };
-    const toolFont = el('select', {
-      class: 'input ta-tool-sel ta-tool-font', id: 'ta-tool-font', title: '原文区字体（与设置页「原文区字体」同步）',
-      onchange: (e) => applyFonts({ ...fontPrefs(), src: e.target.value }),
-    }, Object.entries(SCRIPT_LABELS).map(([v, l]) => el('option', {
-      value: v, selected: fontPrefs().src === v,
-    }, l)));
-    const toolSize = el('select', {
-      class: 'input ta-tool-sel ta-tool-size', title: '原文字号',
-      onchange: (e) => { localStorage.setItem('ta.agent_fs', e.target.value); applyFonts(); },
-    }, [14, 15, 16, 17, 18, 20, 24].map((px) => el('option', {
-      value: px, selected: String(px) === (localStorage.getItem('ta.agent_fs') || '16'),
-    }, `${px}px`)));
+    // ---- 框上方工具条：只留 Aa（点开样式面板）与复制 ----
+    const SCRIPT_LABELS = { auto: '自动（按语种分别设置）', en: '固定：拉丁', zh: '固定：中文', ja: '固定：日文', ko: '固定：韩文', th: '固定：泰文', ar: '固定：阿拉伯', ru: '固定：西里尔' };
     const PALETTE = [['默认', ''], ['蓝', '#2563a8'], ['红', '#c6402b'], ['绿', '#2c6e49'], ['橙', '#b08a3e']];
-    const savedColor = localStorage.getItem('ta.agent_color') || '';
-    const swatches = PALETTE.map(([label, hex]) => el('button', {
-      class: `ta-swatch${(hex || '') === savedColor ? ' active' : ''}`,
-      title: `文字颜色 · ${label}`,
-      style: hex ? `background:${hex}` : 'background:var(--ink)',
-      onclick: (e) => {
-        $$('.ta-swatch').forEach((s) => s.classList.remove('active'));
-        e.currentTarget.classList.add('active');
-        localStorage.setItem('ta.agent_color', hex);
-        applyFonts();
-      },
-    }));
-    const painter = el('button', {
-      class: 'btn sm ghost', title: '格式刷：把原文区的字体/字号/颜色同样应用到译文区',
-      onclick: () => {
-        const f = fontPrefs();
-        localStorage.setItem('ta.answer_fs', localStorage.getItem('ta.agent_fs') || '');
-        localStorage.setItem('ta.answer_color', localStorage.getItem('ta.agent_color') || '');
-        applyFonts({ ...f, dst: f.src });
-        toast('已把原文区的字体/字号/颜色应用到译文区');
-      },
-    }, '格式刷');
+    const FS_PRESETS = [14, 15, 16, 17, 18, 20, 24];
+    const taPanel = el('div', { class: 'ta-panel' });
+    taPanel.hidden = true;
+    function buildTaPanel() {
+      const f = fontPrefs();
+      const curFs = parseInt(localStorage.getItem('ta.agent_fs') || '16', 10);
+      const curColor = localStorage.getItem('ta.agent_color') || '';
+      const modeSel = el('select', {
+        onchange: (e) => { applyFonts({ ...fontPrefs(), src: e.target.value }); buildTaPanel(); },
+      }, ...Object.entries(SCRIPT_LABELS).map(([v, l]) => el('option', { value: v, selected: f.src === v }, l)));
+      // 自动模式：按语种分别设字体（与设置页同一份配置，双向同步）
+      const scriptGrid = el('div', { class: 'ta-grid' },
+        ...Object.entries(SCRIPT_FONTS).map(([key, meta]) => el('label', { class: 'ta-field' },
+          el('span', {}, meta.label),
+          el('select', {
+            class: 'ta-script-sel', 'data-script': key,
+            onchange: (e) => applyFonts({ ...fontPrefs(), [key]: e.target.value }),
+          }, ...meta.options.map(([v, l]) => el('option', { value: v, selected: v === f[key] }, l))))));
+      scriptGrid.style.display = f.src === 'auto' ? '' : 'none';
+      const fsRow = el('div', { class: 'ta-chips' },
+        ...FS_PRESETS.map((px) => el('button', {
+          class: `ta-chip${px === curFs ? ' active' : ''}`, title: `${px}px`,
+          onclick: () => { localStorage.setItem('ta.agent_fs', String(px)); applyFonts(); buildTaPanel(); },
+        }, String(px))),
+        el('input', {
+          class: 'ta-fs-custom', type: 'number', min: 10, max: 72,
+          value: FS_PRESETS.includes(curFs) ? '' : String(curFs), placeholder: '自定义',
+          title: '自定义字号（10-72px）',
+          oninput: (e) => {
+            const v = parseInt(e.target.value, 10);
+            if (v >= 10 && v <= 72) { localStorage.setItem('ta.agent_fs', String(v)); applyFonts(); }
+          },
+        }));
+      const colorRow = el('div', { class: 'ta-color-row' },
+        ...PALETTE.map(([label, hex]) => el('button', {
+          class: `ta-swatch${(hex || '') === curColor ? ' active' : ''}`,
+          title: `文字颜色 · ${label}`,
+          style: hex ? `background:${hex}` : 'background:var(--ink)',
+          onclick: () => { localStorage.setItem('ta.agent_color', hex); applyFonts(); buildTaPanel(); },
+        })),
+        el('input', {
+          type: 'color', value: curColor || '#16201d', title: '自定义颜色',
+          oninput: (e) => { localStorage.setItem('ta.agent_color', e.target.value); applyFonts(); },
+        }),
+        el('span', { class: 'small muted' }, '自定义'));
+      taPanel.replaceChildren(
+        el('h4', {}, '字体'), modeSel, scriptGrid,
+        el('h4', { class: 'ta-h2' }, '字号（px）'), fsRow,
+        el('h4', { class: 'ta-h2' }, '文字颜色（给自己标重点，不带进译文）'), colorRow,
+        el('button', {
+          class: 'btn sm ghost ta-apply',
+          title: '把原文区的字体/字号/颜色同样应用到译文区',
+          onclick: () => {
+            const ff = fontPrefs();
+            localStorage.setItem('ta.answer_fs', localStorage.getItem('ta.agent_fs') || '');
+            localStorage.setItem('ta.answer_color', localStorage.getItem('ta.agent_color') || '');
+            applyFonts({ ...ff, dst: ff.src });
+            toast('已把原文区的字体/字号/颜色应用到译文区');
+          },
+        }, '应用到译文区'));
+    }
+    const aaBtn = el('button', { class: 'ta-aa', title: '原文区样式：字体 / 字号 / 颜色', onclick: (e) => {
+      e.stopPropagation();
+      const open = taPanel.hidden;
+      taPanel.hidden = !open;
+      aaBtn.classList.toggle('active', open);
+      if (!open) return;
+      buildTaPanel();
+      document.body.appendChild(taPanel);
+      const r = aaBtn.getBoundingClientRect();
+      taPanel.style.left = `${Math.max(8, Math.min(r.left, window.innerWidth - taPanel.offsetWidth - 12))}px`;
+      taPanel.style.top = `${r.bottom + 6}px`;
+    } }, 'Aa');
     const copySrc = el('button', {
       class: 'btn sm ghost', title: '复制原文',
       onclick: async () => {
@@ -1052,13 +1105,20 @@
         toast('已复制原文');
       },
     }, '复制');
-    const taTools = el('div', { class: 'ta-tools' },
-      el('span', { class: 'ta-tool-lbl', title: '字体' }, 'Aa'), toolFont, toolSize,
-      el('span', { class: 'ta-sep' }),
-      ...swatches,
-      el('span', { class: 'spacer' }),
-      el('span', { class: 'ta-sep' }),
-      painter, copySrc);
+    const pasteSrc = el('button', {
+      class: 'btn sm ghost', title: '粘贴原文（框内已有内容则换行追加）',
+      onclick: async () => {
+        let txt = '';
+        try { txt = await navigator.clipboard.readText(); }
+        catch (_) { toast('浏览器未授权读取剪贴板，请在原文框内 Ctrl+V 粘贴', true); return; }
+        if (!txt.trim()) { toast('剪贴板为空', true); return; }
+        textArea.value = textArea.value.trim() ? `${textArea.value.replace(/\s+$/, '')}\n${txt}` : txt;
+        t.text = textArea.value;
+        counter.textContent = `${t.text.length} 字符`;
+        textArea.focus();
+        toast('已粘贴原文');
+      },
+    }, '粘贴');
     const deepToggle = el('input', { type: 'checkbox', checked: t.deep !== false, onchange: (e) => { t.deep = e.target.checked; } });
     const polishStyleSelect = el('select', { class: 'input', style: 'height:28px;padding:3px 8px;font-size:12.5px;width:auto;max-width:150px',
       onchange: (e) => { t.polish_style = e.target.value; } },
@@ -1110,6 +1170,8 @@
         el('span', { class: 'pane-lang' }, '源语言', sourceSelect),
         el('span', { class: 'muted small' }, '→'),
         el('span', { class: 'pane-lang' }, '目标语言', targetSelect),
+        el('span', { class: 'ta-sep' }),
+        aaBtn, copySrc, pasteSrc,
         el('span', { class: 'spacer' }),
         el('label', { class: 'model-pick' },
           el('span', { class: 'small muted' }, '模型'),
@@ -1135,7 +1197,6 @@
         el('span', { class: 'tag neutral', id: 'current-model-tag', title: '当前使用的模型' }, currentModelLabel()),
         el('span', { class: 'small muted', title: '当前工作范围（产品 · 版本 · 项目）' }, scopeLabel())
       ),
-      taTools,
       textArea,
       grip,
       el('div', { class: 'row row-tight', style: 'align-items:center;margin-top:10px;min-height:28px' },
