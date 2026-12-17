@@ -610,13 +610,15 @@
 
     const counter = el('span', { class: 'small muted' }, `${t.text.length} 字符`);
     const deepToggle = el('input', { type: 'checkbox', checked: t.deep !== false, onchange: (e) => { t.deep = e.target.checked; } });
-    const polishStyleSelect = el('select', { class: 'input', onchange: (e) => { t.polish_style = e.target.value; } },
+    const polishStyleSelect = el('select', { class: 'input', style: 'height:28px;padding:3px 8px;font-size:12.5px;width:auto;max-width:150px',
+      onchange: (e) => { t.polish_style = e.target.value; } },
       el('option', { value: '', selected: !t.polish_style }, '默认（见设置）'),
       (state.polishStyles || []).map((st) => el('option', {
         value: st.key, selected: st.key === t.polish_style, title: st.instruction || '',
       }, st.label || st.key)));
-    const polishStyleWrap = el('label', { class: 'field', style: `flex:0 0 150px${t.polish ? '' : ';display:none'}` },
-      el('span', { class: 'lbl' }, '润色场景'), polishStyleSelect);
+    // 紧凑内联：下拉在前、文字在后，出现/隐藏都不改变标题行高度
+    const polishStyleWrap = el('label', { class: 'inline-toggle', style: t.polish ? '' : 'display:none' },
+      polishStyleSelect, el('span', { class: 'small muted' }, '润色场景'));
     const polishToggle = el('input', { type: 'checkbox', checked: !!t.polish,
       onchange: (e) => { t.polish = e.target.checked; polishStyleWrap.style.display = t.polish ? '' : 'none'; } });
 
@@ -645,7 +647,7 @@
       el('div', { class: 'card-head' },
         el('div', {}, el('h2', { class: 'card-title' }, '智能翻译'),
           el('p', { class: 'card-sub' }, '一个窗口：输入原文，后台逐步检索/规划/起草/校订/守卫，最终译文直接写在下面。')),
-        el('div', { class: 'row row-tight' },
+        el('div', { class: 'row row-tight', style: 'min-height:30px;align-items:center' },
           el('label', { class: 'inline-toggle' }, deepToggle, '深度思考（多轮自校订）'),
           el('label', { class: 'inline-toggle', title: '翻译前先用原文语言把工单写得更礼貌清晰（加问候/谢谢、修错别字），意思和编号不变' }, polishToggle, '先润色原文'),
           polishStyleWrap,
