@@ -1609,14 +1609,78 @@
       const copyBtn = st.translation ? el('button', {
         class: 'btn sm ghost', onclick: () => copyText(st.translation, `已复制第 ${index + 1} 段译文`),
       }, '复制本段') : null;
+      // 失败段可单独重试（只重译这一段，成功段不动）
+      const retryBtn = st.status === 'error' ? el('button', {
+        class: 'btn sm', title: '只重译这一段',
+        onclick: async () => {
+          if (running) { toast('正在翻译，先等完成', true); return; }
+          running = true;
+          runBtn.disabled = true;
+          const ok = await runChunk(index);
+          running = false;
+          runBtn.disabled = false;
+          refreshAfterChunks();
+          if (ok) {
+            toast(`第 ${index + 1} 段已重试成功`);
+            if (!failedIndexes().length) status.textContent = `全部 ${chunks.length} 段已翻译。`;
+          } else {
+            toast(`第 ${index + 1} 段仍失败`, true);
+          }
+        },
+      }, '重试本段') : null;
       return el('article', { class: 'doc-chunk', 'data-index': String(index) },
         head, src, dst,
-        el('div', { class: 'row', style: 'gap:8px;align-items:center;flex-wrap:wrap' }, resultMeta, copyBtn),
+        el('div', { class: 'row', style: 'gap:8px;align-items:center;flex-wrap:wrap' }, resultMeta, copyBtn, retryBtn),
         traj);
     }
 
     function renderChunks() {
       chunkList.replaceChildren(...chunks.map((_, i) => chunkCard(i, chunks.length, chunkStates[i])));
+    }
+    function rebuildOutput() {
+      // 全文 = 每段译文（失败段保留原文）
+      const out = chunks.map((c, i) => (chunkStates[i] && chunkStates[i].translation) || c);
+      outWrap.hidden = false;
+      outWrap.dataset.text = out.join('\n\n');
+      outText.textContent = outWrap.dataset.text;
+    }
+    function failedIndexes() {
+      return chunkStates.map((st, i) => (st && st.status === 'error' ? i : -1)).filter((i) => i >= 0);
+    }
+    function refreshAfterChunks() {
+      renderSummary();
+      refreshRailHistory();
+      retryFailedBtn.hidden = !failedIndexes().length;
+      setBar(chunkStates.filter((st) => st && st.status === 'done').length, chunks.length);
+    }
+    // 单段翻译：更新该段状态/卡片/全文/会话存档；返回是否成功（失败保留原文与错误信息）
+    async function runChunk(index) {
+      chunkStates[index] = { status: 'running', steps: (chunkStates[index] && chunkStates[index].steps) || [] };
+      renderChunks();
+      const card = chunkList.querySelector(`.doc-chunk[data-index="${index}"]`);
+      let ok = false;
+      try {
+        const result = await translateChunk(index, (steps) => {
+          chunkStates[index].steps = steps;
+          if (card) {
+            const old = card.querySelector('.doc-traj');
+            const traj = el('details', { class: 'doc-traj', open: true },
+              el('summary', {}, `思考过程（${steps.length} 步）`),
+              (() => { const box = el('div', { class: 'trajectory' }); renderStepsInto(box, steps); return box; })());
+            if (old) old.replaceWith(traj); else card.append(traj);
+            const st = card.querySelector('.doc-chunk-status');
+            if (st) st.textContent = '翻译中';
+          }
+        });
+        chunkStates[index] = { status: 'done', translation: (result && result.translation) || '', steps: chunkStates[index].steps, result };
+        ok = true;
+      } catch (error) {
+        chunkStates[index] = { status: 'error', error: error.message, steps: chunkStates[index].steps };
+      }
+      renderChunks();
+      rebuildOutput();
+      saveDocSession();
+      return ok;
     }
 
     function aggregateKnowledge() {
@@ -1679,7 +1743,7 @@
       chunkStates.length = 0;
       chunksCard.hidden = !chunks.length;
       renderChunks();
-      summaryBox.hidden = true;
+      summaryBox.hidden = true; retryFailedBtn.hidden = true;
       const n = paste.value.trim().length;
       status.textContent = n
         ? `已载入 ${n} 字符，切为 ${chunks.length} 段`
@@ -1719,58 +1783,33 @@
       if (running || !chunks.length) return;
       running = true;
       runBtn.disabled = true;
+      retryFailedBtn.disabled = true;
       paste.readOnly = true;
       chunkStates.length = 0;
       chunks.forEach(() => chunkStates.push({ status: 'queued', steps: [] }));
       chunksCard.hidden = false;
       renderChunks();
       summaryBox.hidden = true;
+      retryFailedBtn.hidden = true;
       outWrap.hidden = false;
       outText.textContent = '翻译中';
       saveDocSession();
       setBar(0, chunks.length);
-      const out = [];
       let failed = 0;
       for (let i = 0; i < chunks.length; i += 1) {
         runBtn.textContent = `翻译中 ${i + 1}/${chunks.length}`;
-        chunkStates[i] = { status: 'running', steps: [] };
-        chunkList.replaceChildren(...chunks.map((_, k) => chunkCard(k, chunks.length, chunkStates[k])));
-        const card = chunkList.querySelector(`.doc-chunk[data-index="${i}"]`);
-        try {
-          const result = await translateChunk(i, (steps) => {
-            chunkStates[i].steps = steps;
-            if (card) {
-              const old = card.querySelector('.doc-traj');
-              const traj = el('details', { class: 'doc-traj', open: true },
-                el('summary', {}, `思考过程（${steps.length} 步）——含引用的知识`),
-                (() => { const box = el('div', { class: 'trajectory' }); renderStepsInto(box, steps); return box; })());
-              if (old) old.replaceWith(traj); else card.append(traj);
-              const st = card.querySelector('.doc-chunk-status');
-              if (st) st.textContent = '翻译中';
-            }
-          });
-          chunkStates[i] = { status: 'done', translation: (result && result.translation) || '', steps: chunkStates[i].steps, result };
-          out.push(chunkStates[i].translation);
-        } catch (error) {
-          failed += 1;
-          chunkStates[i] = { status: 'error', error: error.message, steps: chunkStates[i].steps };
-          out.push(chunks[i]);
-        }
-        chunkList.replaceChildren(...chunks.map((_, k) => chunkCard(k, chunks.length, chunkStates[k])));
-        outWrap.hidden = false;
-        outWrap.dataset.text = out.join('\n\n');
-        outText.textContent = outWrap.dataset.text;
+        if (!await runChunk(i)) failed += 1;
         setBar(i + 1, chunks.length);
-        saveDocSession();
       }
       renderSummary();
       runBtn.textContent = '开始翻译';
       runBtn.disabled = false;
+      retryFailedBtn.disabled = false;
       paste.readOnly = false;
       running = false;
-      refreshRailHistory();
+      refreshAfterChunks();
       status.textContent = failed
-        ? `完成：${chunks.length} 段，${failed} 段失败（已保留原文）。`
+        ? `完成：${chunks.length} 段，${failed} 段失败（已保留原文），可逐段或整批重试。`
         : `完成：${chunks.length} 段已翻译并拼装全文。`;
     };
     exportBtn.onclick = async () => {
@@ -1821,11 +1860,36 @@
       outWrap.dataset.text = '';
       outText.textContent = '译文会显示在这里（点“开始翻译”后生成）。';
       chunksCard.hidden = true; summaryBox.hidden = true; glossaryBox.hidden = true;
-      barWrap.hidden = true; docGlossary = null;
+      barWrap.hidden = true; docGlossary = null; retryFailedBtn.hidden = true;
       renderChunks();
-      status.textContent = '已开始新文档：上传或粘贴全文后开始。';
-      runBtn.disabled = true;
-    };
+       status.textContent = '已开始新文档：上传或粘贴全文后开始。';
+       runBtn.disabled = true;
+     };
+    // 整批只重译失败段（成功段保持不动，跨段上下文照常带上）
+    const retryFailedBtn = el('button', { class: 'btn sm ghost', hidden: true,
+      title: '只重译失败的段落，成功段落保持不动',
+      onclick: async () => {
+        if (running) { toast('正在翻译，先等完成', true); return; }
+        const idx = failedIndexes();
+        if (!idx.length) { toast('没有失败段落', true); return; }
+        running = true;
+        runBtn.disabled = true;
+        retryFailedBtn.disabled = true;
+        let still = 0;
+        for (let k = 0; k < idx.length; k += 1) {
+          retryFailedBtn.textContent = `重试 ${k + 1}/${idx.length}`;
+          if (!await runChunk(idx[k])) still += 1;
+        }
+        retryFailedBtn.textContent = '重试失败段';
+        retryFailedBtn.disabled = false;
+        runBtn.disabled = false;
+        running = false;
+        refreshAfterChunks();
+        status.textContent = still
+          ? `重试后仍有 ${still} 段失败（已保留原文）。`
+          : `全部 ${chunks.length} 段已翻译。`;
+      },
+    }, '重试失败段');
     // 顶部动作区对齐即时翻译：＋ 新文档 / ⇄ 交换语言 放卡片头，开始翻译与导出留在页面右上
     activeActions().replaceChildren(exportBtn, runBtn);
     // 与即时翻译同款窗口排版：card-head → agent-topline（语言对 | 模型/范围）→ 正文 → 开关行 → 翻译偏好
@@ -1849,7 +1913,7 @@
         el('label', { class: 'field' }, el('span', { class: 'lbl' }, '文档全文'), paste),
         menu.toggleRow,
         menu.prefs,
-        status,
+        el('div', { class: 'row', style: 'align-items:center;gap:10px;flex-wrap:wrap' }, status, retryFailedBtn),
         barWrap));
     activeView().replaceChildren(
       topCard,
@@ -1886,6 +1950,7 @@
         outText.textContent = outWrap.dataset.text || '译文会显示在这里（点“开始翻译”后生成）。';
         if (chunkStates.some((st) => st.status === 'done')) setBar(chunks.length, chunks.length);
         renderSummary();
+        retryFailedBtn.hidden = !failedIndexes().length;
         runBtn.disabled = !chunks.length;
         status.textContent = `已恢复上次文档翻译：${s.filename || '（粘贴文本）'} · ${chunks.length} 段（${(s.updated_at || '').slice(0, 16).replace('T', ' ')}）`;
         refreshGlossary();
