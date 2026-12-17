@@ -500,7 +500,8 @@ details.prompt pre { margin: 0; padding: 0 14px 14px; font-family: var(--mono); 
 textarea.agent-input {
   /* 默认 A4 半页高（96dpi 下 A4 竖版 794px 的一半）；底边手柄可自由拖高/调矮 */
   width: 100%; border: 0; border-radius: 0; padding: 18px 22px; height: 360px; min-height: 120px;
-  font-size: 16px; line-height: 1.7; background: var(--card); resize: vertical;
+  font-size: var(--src-fs, 16px); color: var(--src-color, var(--ink));
+  line-height: 1.7; background: var(--card); resize: vertical;
   /* 原文输入区：跟随「原文区字体」设置（auto = 按翻译页源语言选栈） */
   font-family: var(--font-src, var(--sans));
 }
@@ -540,7 +541,19 @@ textarea.agent-input::placeholder { font-size: 12.5px; line-height: 1.7; color: 
 .agent-answer { padding: 18px 22px 22px; border-top: 2px solid var(--teal); background: linear-gradient(180deg, var(--teal-wash) 0%, var(--paper-2) 60px); }
 .agent-answer:empty { display: none; }
 .answer-head { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
-.answer-text { font-family: var(--font-dst, var(--serif)); font-size: 17px; line-height: 1.85; color: var(--ink); white-space: pre-wrap; word-break: break-word; }
+.answer-text { font-family: var(--font-dst, var(--serif)); font-size: var(--answer-fs, 17px); line-height: 1.85; color: var(--answer-color, var(--ink)); white-space: pre-wrap; word-break: break-word; }
+
+/* 原文框上方工具条：字体 / 字号 / 颜色 / 格式刷 / 复制 */
+.ta-tools {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 14px;
+  border-bottom: 1px solid var(--line);
+  background: color-mix(in srgb, var(--paper-3) 35%, var(--card));
+}
+.ta-tools .spacer { flex: 1; }
+.ta-tool-lbl { font-size: 11px; color: var(--ink-3); letter-spacing: .08em; }
+.ta-tool-sel { width: auto; height: 26px; padding: 2px 6px; font-size: 12px; }
+.ta-swatch { width: 18px; height: 18px; border-radius: 4px; border: 1px solid var(--line-2); padding: 0; flex: none; }
+.ta-swatch.active { outline: 2px solid var(--teal); outline-offset: 1px; }
 /* 原文 / 译文展示块与润色稿：分别跟随原文区 / 译文区字体 */
 .src-text { font-family: var(--font-src, var(--sans)); }
 .dst-text { font-family: var(--font-dst, var(--serif)); }

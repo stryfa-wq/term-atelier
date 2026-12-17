@@ -326,12 +326,22 @@
     root.style.setProperty('--font-src', scriptFontStack(f, srcScript));
     root.style.setProperty('--font-dst', scriptFontStack(f, dstScript));
     localStorage.setItem(LS_FONTS, JSON.stringify(f));
+    // 原文区 / 译文区的字号与颜色（框上方工具条设置，存本机，刷新自动恢复）。
+    [['ta.agent_fs', '--src-fs'], ['ta.answer_fs', '--answer-fs']].forEach(([ls, cssVar]) => {
+      const v = parseInt(localStorage.getItem(ls) || '0', 10);
+      if (v >= 12) root.style.setProperty(cssVar, `${v}px`); else root.style.removeProperty(cssVar);
+    });
+    [['ta.agent_color', '--src-color'], ['ta.answer_color', '--answer-color']].forEach(([ls, cssVar]) => {
+      const v = localStorage.getItem(ls) || '';
+      if (v) root.style.setProperty(cssVar, v); else root.style.removeProperty(cssVar);
+    });
     Object.keys(SCRIPT_FONTS).forEach((key) => {
       const n = $(`#font-${key}`); if (n) n.value = f[key];
     });
     [['#font-src', 'src'], ['#font-dst', 'dst']].forEach(([sel, key]) => {
       const n = $(sel); if (n) n.value = f[key];
     });
+    const tf = $('#ta-tool-font'); if (tf) tf.value = f.src;
   }
   // 语言对切换后重算原文区 / 译文区字体变量。
   function updatePaneFonts() { applyFonts(); }
@@ -996,6 +1006,55 @@
       window.addEventListener('pointerup', up);
     });
     grip.addEventListener('dblclick', () => { textArea.style.height = ''; localStorage.removeItem(LS_H); });
+    // ---- 框上方工具条：字体 / 字号 / 颜色 / 格式刷 / 复制 ----
+    const SCRIPT_LABELS = { auto: '自动（跟随语言）', en: '拉丁', zh: '中文', ja: '日文', ko: '韩文', th: '泰文', ar: '阿拉伯', ru: '西里尔' };
+    const toolFont = el('select', {
+      class: 'input ta-tool-sel', id: 'ta-tool-font', title: '原文区字体（与设置页「原文区字体」同步）',
+      onchange: (e) => applyFonts({ ...fontPrefs(), src: e.target.value }),
+    }, Object.entries(SCRIPT_LABELS).map(([v, l]) => el('option', {
+      value: v, selected: fontPrefs().src === v,
+    }, l)));
+    const toolSize = el('select', {
+      class: 'input ta-tool-sel', title: '原文字号',
+      onchange: (e) => { localStorage.setItem('ta.agent_fs', e.target.value); applyFonts(); },
+    }, [14, 15, 16, 17, 18, 20, 24].map((px) => el('option', {
+      value: px, selected: String(px) === (localStorage.getItem('ta.agent_fs') || '16'),
+    }, `${px}px`)));
+    const PALETTE = [['默认', ''], ['蓝', '#2563a8'], ['红', '#c6402b'], ['绿', '#2c6e49'], ['橙', '#b08a3e']];
+    const savedColor = localStorage.getItem('ta.agent_color') || '';
+    const swatches = PALETTE.map(([label, hex]) => el('button', {
+      class: `ta-swatch${(hex || '') === savedColor ? ' active' : ''}`,
+      title: `文字颜色 · ${label}`,
+      style: hex ? `background:${hex}` : 'background:var(--ink)',
+      onclick: (e) => {
+        $$('.ta-swatch').forEach((s) => s.classList.remove('active'));
+        e.currentTarget.classList.add('active');
+        localStorage.setItem('ta.agent_color', hex);
+        applyFonts();
+      },
+    }));
+    const painter = el('button', {
+      class: 'btn sm ghost', title: '格式刷：把原文区的字体/字号/颜色同样应用到译文区',
+      onclick: () => {
+        const f = fontPrefs();
+        localStorage.setItem('ta.answer_fs', localStorage.getItem('ta.agent_fs') || '');
+        localStorage.setItem('ta.answer_color', localStorage.getItem('ta.agent_color') || '');
+        applyFonts({ ...f, dst: f.src });
+        toast('已把原文区的字体/字号/颜色应用到译文区');
+      },
+    }, '格式刷');
+    const copySrc = el('button', {
+      class: 'btn sm ghost', title: '复制原文',
+      onclick: async () => {
+        if (!textArea.value.trim()) { toast('原文为空', true); return; }
+        try { await navigator.clipboard.writeText(textArea.value); }
+        catch (_) { textArea.select(); document.execCommand('copy'); }
+        toast('已复制原文');
+      },
+    }, '复制');
+    const taTools = el('div', { class: 'ta-tools' },
+      el('span', { class: 'ta-tool-lbl' }, '字体'), toolFont, toolSize, ...swatches,
+      el('span', { class: 'spacer' }), painter, copySrc);
     const deepToggle = el('input', { type: 'checkbox', checked: t.deep !== false, onchange: (e) => { t.deep = e.target.checked; } });
     const polishStyleSelect = el('select', { class: 'input', style: 'height:28px;padding:3px 8px;font-size:12.5px;width:auto;max-width:150px',
       onchange: (e) => { t.polish_style = e.target.value; } },
@@ -1072,6 +1131,7 @@
         el('span', { class: 'tag neutral', id: 'current-model-tag', title: '当前使用的模型' }, currentModelLabel()),
         el('span', { class: 'small muted', title: '当前工作范围（产品 · 版本 · 项目）' }, scopeLabel())
       ),
+      taTools,
       textArea,
       grip,
       el('div', { class: 'row row-tight', style: 'align-items:center;margin-top:10px;min-height:28px' },
