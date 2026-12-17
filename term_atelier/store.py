@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import sqlite3
 import uuid
+from array import array
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Iterator
@@ -115,11 +116,35 @@ CREATE TABLE IF NOT EXISTS history (
 );
 CREATE INDEX IF NOT EXISTS idx_history_lookup
     ON history(brand, version, source_lang, target_lang, created_at);
+CREATE TABLE IF NOT EXISTS vectors (
+    ref_id TEXT PRIMARY KEY,
+    kind TEXT NOT NULL,
+    brand TEXT NOT NULL DEFAULT '*',
+    version TEXT NOT NULL DEFAULT '*',
+    pair TEXT NOT NULL DEFAULT '*',
+    domain TEXT,
+    status TEXT NOT NULL DEFAULT 'approved',
+    text TEXT NOT NULL,
+    embedding BLOB NOT NULL,
+    updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_vectors_scope
+    ON vectors(kind, brand, version, pair);
 """
 
 
 def _new_id(prefix: str) -> str:
     return f"{prefix}_{uuid.uuid4().hex[:12]}"
+
+
+def _pack_vector(vector: list[float]) -> bytes:
+    return array("f", vector).tobytes()
+
+
+def _unpack_vector(blob: bytes) -> list[float]:
+    values = array("f")
+    values.frombytes(blob)
+    return list(values)
 
 
 def _json_list(raw: str | None) -> list[str]:
@@ -827,6 +852,63 @@ class Store:
         with self._connect() as conn:
             row = conn.execute("SELECT COUNT(*) AS n FROM history").fetchone()
         return int(row["n"]) if row else 0
+
+    # ---------------------------------------------------------------- vectors
+    def upsert_vector(
+        self,
+        ref_id: str,
+        kind: str,
+        text: str,
+        embedding: list[float],
+        *,
+        brand: str = "*",
+        version: str = "*",
+        pair: str = "*",
+        domain: str | None = None,
+        status: str = "approved",
+    ) -> None:
+        with self._connect() as conn:
+            conn.execute(
+                """INSERT INTO vectors(ref_id, kind, brand, version, pair, domain, status, text, embedding, updated_at)
+                   VALUES(?,?,?,?,?,?,?,?,?,datetime('now'))
+                   ON CONFLICT(ref_id) DO UPDATE SET
+                     kind=excluded.kind, brand=excluded.brand, version=excluded.version,
+                     pair=excluded.pair, domain=excluded.domain, status=excluded.status,
+                     text=excluded.text, embedding=excluded.embedding, updated_at=excluded.updated_at""",
+                (ref_id, kind, brand, version, pair, domain, status, text, _pack_vector(embedding)),
+            )
+
+    def delete_vector(self, ref_id: str) -> None:
+        with self._connect() as conn:
+            conn.execute("DELETE FROM vectors WHERE ref_id = ?", (ref_id,))
+
+    def list_vectors(
+        self, kind: str, brand: str, version: str, pair: str, *, status: str | None = "approved"
+    ) -> list[tuple[str, str, list[float]]]:
+        """Vectors for one scope as (ref_id, text, embedding)."""
+        sql = "SELECT ref_id, text, embedding FROM vectors WHERE kind = ? AND brand = ? AND version = ? AND pair = ?"
+        params: list = [kind, brand, version, pair]
+        if status:
+            sql += " AND status = ?"
+            params.append(status)
+        with self._connect() as conn:
+            rows = conn.execute(sql, params).fetchall()
+        return [(row["ref_id"], row["text"], _unpack_vector(row["embedding"])) for row in rows]
+
+    def vector_stamp(self, kind: str, brand: str, version: str, pair: str) -> tuple[int, str]:
+        """(count, max updated_at) — cheap cache-invalidation stamp for a scope."""
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT COUNT(*) AS n, COALESCE(MAX(updated_at), '') AS m FROM vectors"
+                " WHERE kind = ? AND brand = ? AND version = ? AND pair = ?",
+                (kind, brand, version, pair),
+            ).fetchone()
+        return (int(row["n"]), str(row["m"])) if row else (0, "")
+
+    def count_vectors(self) -> dict[str, int]:
+        with self._connect() as conn:
+            rows = conn.execute("SELECT kind, COUNT(*) AS n FROM vectors GROUP BY kind").fetchall()
+        return {row["kind"]: int(row["n"]) for row in rows}
 
 
 def _seed_personas() -> list[Persona]:

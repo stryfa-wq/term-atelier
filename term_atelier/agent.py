@@ -116,6 +116,17 @@ class AgentRunner:
                 f" · 本机端点 {'已探测:' + local.get('base_url', '') if local.get('reachable') else '未检测到'}"
                 f" · 云端 {'已配置' if cloud.get('configured') else '未配置'}"
             )
+        retrieval_info = ctx.get("retrieval", {})
+        if retrieval_info.get("semantic"):
+            detail += f" · 语义召回已启用（术语 {len(ctx.get('semantic_terms', []))} 条）"
+        if ctx.get("history_examples"):
+            detail += f" · 历史对话示例 {len(ctx['history_examples'])} 条"
+        if retrieval_info.get("truncated_terms"):
+            detail += " · 术语超出上限已截断"
+        if retrieval_info.get("trimmed_for_budget"):
+            detail += " · 超出提示词预算已裁剪"
+        if retrieval_info.get("error"):
+            detail += f" · 语义检索异常（已回退词面）：{retrieval_info['error'][:80]}"
         self._step(run, "retrieve", "检索本地记忆与插件", detail)
 
         # 2. plan
@@ -129,15 +140,33 @@ class AgentRunner:
 
         # 3. draft — prefer the local model (fast, private) in split mode
         t0 = time.monotonic()
-        draft = self.orchestrator.backend.complete(
-            ctx["messages"],
-            source_text=request.text, target_lang=request.target_lang,
-            source_lang=request.source_lang, term_hits=terms,
-            memory_hits=corrections, persona=persona, role="local",
-            domain=request.domain, task="draft",
-        )
+
+        def complete_chunk(chunk: str, chunk_ctx: dict) -> str:
+            return self.orchestrator.backend.complete(
+                chunk_ctx["messages"],
+                source_text=chunk, target_lang=request.target_lang,
+                source_lang=request.source_lang, term_hits=chunk_ctx["term_hits"],
+                memory_hits=chunk_ctx["memory_hits"], persona=chunk_ctx["persona"],
+                role="local", domain=request.domain, task="draft",
+            )
+
+        chunks = self.orchestrator.split_chunks(request.text)
+        chunk_note = ""
+        if len(chunks) > 1:
+            # Long sources: per-chunk retrieval keeps every prompt small and
+            # on-topic instead of dumping the whole document into one call.
+            parts = []
+            for chunk in chunks:
+                chunk_ctx = self.orchestrator.build_context(
+                    request.model_copy(update={"text": chunk})
+                )
+                parts.append(complete_chunk(chunk, chunk_ctx))
+            draft = "\n".join(part for part in parts if part.strip())
+            chunk_note = f"，分 {len(chunks)} 段处理"
+        else:
+            draft = complete_chunk(request.text, ctx)
         draft_route = self._route_label()
-        self._step(run, "draft", f"生成初稿（{draft_route}）", _preview(draft), t0)
+        self._step(run, "draft", f"生成初稿（{draft_route}{chunk_note}）", _preview(draft), t0)
 
         final_draft = draft
         review_failure: str | None = None

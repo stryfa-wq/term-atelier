@@ -45,6 +45,8 @@ def build_system_prompt(
     memory_hits: list[Correction],
     plugin_addenda: list[tuple[str, str]] | None = None,
     examples: list[StyleExample] | None = None,
+    semantic_terms: list[TermEntry] | None = None,
+    history_examples: list[StyleExample] | None = None,
 ) -> str:
     sections: list[str] = []
     if persona is not None:
@@ -83,6 +85,16 @@ def build_system_prompt(
         text = addendum.strip()
         if text:
             sections.append(f"[Plugin: {name}]\n{text}")
+    if semantic_terms:
+        lines = ["Possibly relevant terms found by semantic recall — use them only if the source genuinely refers to these concepts:"]
+        for term in semantic_terms:
+            lines.append(f"- {term.source_term} => {term.target_term}")
+        sections.append("\n".join(lines))
+    if history_examples:
+        lines = ["Recent approved translations for similar tickets — match their style and wording:"]
+        for example in history_examples:
+            lines.append(f"Source: {example.source}\nTranslation: {example.target}")
+        sections.append("\n".join(lines))
     if examples:
         lines = ["Match the style of these examples:"]
         for example in examples:
@@ -100,6 +112,8 @@ def build_messages(
     term_hits: list[TermEntry],
     memory_hits: list[Correction],
     plugin_addenda: list[tuple[str, str]] | None = None,
+    semantic_terms: list[TermEntry] | None = None,
+    history_examples: list[StyleExample] | None = None,
 ) -> list[dict[str, str]]:
     examples = list(persona.examples) if persona is not None else []
     system = build_system_prompt(
@@ -110,6 +124,8 @@ def build_messages(
         memory_hits=memory_hits,
         plugin_addenda=plugin_addenda,
         examples=examples,
+        semantic_terms=semantic_terms,
+        history_examples=history_examples,
     )
     return [
         {"role": "system", "content": system},

@@ -2173,9 +2173,107 @@
         el('div', { class: 'row row-tight', style: 'align-items:center' }, taskSaveBtn),
       ));
 
+    // ---- knowledge: semantic recall + how much knowledge gets injected ----
+    const emb = cfg.embedding || {};
+    const ret = cfg.retrieval || {};
+    const embEnabled = el('input', { type: 'checkbox', checked: !!emb.enabled });
+    const embUrl = el('input', { class: 'input', value: emb.base_url || 'http://localhost:8083/v1' });
+    const embModel = el('input', { class: 'input', value: emb.model || 'bge-small-zh-v1.5' });
+    const embKey = el('input', { class: 'input', type: 'password', value: emb.api_key || '', placeholder: '云端 API 才需要' });
+    const embTimeout = el('input', { class: 'input', type: 'number', min: '5', step: '5', value: String(emb.timeout ?? 30) });
+    const embBatch = el('input', { class: 'input', type: 'number', min: '1', step: '1', value: String(emb.batch_size ?? 32) });
+    const maxTerms = el('input', { class: 'input', type: 'number', min: '5', step: '5', value: String(ret.max_terms ?? 40) });
+    const maxCorr = el('input', { class: 'input', type: 'number', min: '3', step: '1', value: String(ret.max_corrections ?? 15) });
+    const maxHist = el('input', { class: 'input', type: 'number', min: '0', step: '1', value: String(ret.max_history ?? 3) });
+    const budget = el('input', { class: 'input', type: 'number', min: '1000', step: '500', value: String(ret.budget_chars ?? 6000) });
+    const chunkChars = el('input', { class: 'input', type: 'number', min: '0', step: '100', value: String(ret.chunk_chars ?? 1200) });
+    const vecTopK = el('input', { class: 'input', type: 'number', min: '1', step: '1', value: String(ret.vector_top_k ?? 12) });
+    const vecMin = el('input', { class: 'input', type: 'number', min: '0', max: '1', step: '0.05', value: String(ret.vector_min_score ?? 0.35) });
+    const embTestResult = el('span', { class: 'small muted' }, '');
+    const reindexResult = el('span', { class: 'small muted' }, '');
+    let knowledgeCounts = {};
+    try {
+      const kstatus = await api('/api/knowledge/status');
+      knowledgeCounts = kstatus.counts || {};
+      if (kstatus.last_error) embTestResult.textContent = `上次语义错误：${kstatus.last_error}`;
+    } catch (_) { /* status optional */ }
+    const countsText = `已建索引：术语 ${knowledgeCounts.term || 0} · 纠错 ${knowledgeCounts.correction || 0} · 历史 ${knowledgeCounts.history || 0}`;
+    const embTestBtn = el('button', { class: 'btn', onclick: async () => {
+      embTestResult.textContent = '正在测试…';
+      try {
+        const probe = await api('/api/embeddings/test', { method: 'POST' });
+        embTestResult.textContent = probe.ok ? `连通，向量维度 ${probe.dimension}` : `失败：${probe.error}`;
+      } catch (error) { embTestResult.textContent = `失败：${error.message}`; }
+    } }, '测试连接');
+    const reindexBtn = el('button', { class: 'btn', onclick: async () => {
+      reindexBtn.disabled = true;
+      reindexResult.textContent = '正在重建（逐条向量化，术语多时要等一会）…';
+      try {
+        const out = await api('/api/knowledge/reindex', { method: 'POST' });
+        reindexResult.textContent = out.ok
+          ? `完成：术语 ${out.terms} · 纠错 ${out.corrections} · 历史 ${out.history}`
+          : `失败：${out.error}`;
+      } catch (error) { reindexResult.textContent = `失败：${error.message}`; }
+      finally { reindexBtn.disabled = false; }
+    } }, '重建索引');
+    const retrievalSaveBtn = el('button', { class: 'btn primary', onclick: async () => {
+      try {
+        await api('/api/settings', { method: 'PUT', body: {
+          embedding: {
+            enabled: embEnabled.checked,
+            base_url: embUrl.value.trim(),
+            model: embModel.value.trim(),
+            api_key: embKey.value,
+            timeout: Number(embTimeout.value) || 30,
+            batch_size: Number(embBatch.value) || 32,
+          },
+          retrieval: {
+            max_terms: Number(maxTerms.value) || 40,
+            max_corrections: Number(maxCorr.value) || 15,
+            max_history: Number(maxHist.value) || 3,
+            budget_chars: Number(budget.value) || 6000,
+            chunk_chars: Number(chunkChars.value) || 1200,
+            vector_top_k: Number(vecTopK.value) || 12,
+            vector_min_score: Number(vecMin.value) || 0.35,
+          },
+        } });
+        toast('检索设置已保存，立即生效');
+      } catch (error) { toast(error.message, true); }
+    } }, '保存检索设置');
+    const knowledgeCard = el('section', { class: 'card' },
+      el('div', { class: 'card-head' }, el('div', {},
+        el('h2', { class: 'card-title' }, '知识检索与投喂'),
+        el('p', { class: 'card-sub' }, '翻译时程序先筛知识再喂模型：词面用 Aho-Corasick 索引精确命中，语义检索（可选）用 embedding 召回改写/近义工单；两者都只取相关的一小撮，按打分截断并受提示词预算约束，超长原文自动分段逐段检索。'))),
+      el('div', { class: 'stack' },
+        el('label', { class: 'check' }, embEnabled, el('span', {}, '启用语义检索（embedding）——不启用也能翻译，自动回退词面检索')),
+        el('div', { class: 'row' },
+          el('label', { class: 'field', style: 'flex:2 1 260px' }, el('span', { class: 'lbl' }, 'Embedding Base URL（OpenAI 兼容 /v1）'), embUrl),
+          el('label', { class: 'field' }, el('span', { class: 'lbl' }, '模型名'), embModel)),
+        el('div', { class: 'row' },
+          el('label', { class: 'field', style: 'flex:2 1 260px' }, el('span', { class: 'lbl' }, 'API Key（本机小模型可留空）'), embKey),
+          el('label', { class: 'field' }, el('span', { class: 'lbl' }, '超时（秒）'), embTimeout),
+          el('label', { class: 'field' }, el('span', { class: 'lbl' }, '批量条数'), embBatch)),
+        el('p', { class: 'small muted', style: 'margin:0' },
+          '本地小模型推荐：llama.cpp / Ollama 加载 bge-small-zh（约 100 MB）或 bge-base-zh（约 200 MB）起 /v1/embeddings 服务；云端可填 SiliconFlow BGE-M3 等。'),
+        el('div', { class: 'row row-tight', style: 'align-items:center' }, embTestBtn, embTestResult),
+        el('div', { class: 'row row-tight', style: 'align-items:center' }, reindexBtn, reindexResult,
+          el('span', { class: 'small muted' }, countsText)),
+        el('div', { class: 'row' },
+          el('label', { class: 'field' }, el('span', { class: 'lbl' }, '注入术语上限（条）'), maxTerms),
+          el('label', { class: 'field' }, el('span', { class: 'lbl' }, '注入纠错上限（条）'), maxCorr),
+          el('label', { class: 'field' }, el('span', { class: 'lbl' }, '历史对话示例（条）'), maxHist)),
+        el('div', { class: 'row' },
+          el('label', { class: 'field' }, el('span', { class: 'lbl' }, '知识区预算（字符）'), budget),
+          el('label', { class: 'field' }, el('span', { class: 'lbl' }, '分段阈值（字符，0 不分段）'), chunkChars),
+          el('label', { class: 'field' }, el('span', { class: 'lbl' }, '语义候选数'), vecTopK),
+          el('label', { class: 'field' }, el('span', { class: 'lbl' }, '语义相似度下限'), vecMin)),
+        el('div', { class: 'row row-tight', style: 'align-items:center' }, retrievalSaveBtn),
+      ));
+
     $('#view').replaceChildren(
       modelsCard,
       taskCard,
+      knowledgeCard,
       el('section', { class: 'card' },
         el('div', { class: 'card-head' }, el('div', {}, el('h2', { class: 'card-title' }, '推理后端'),
           el('p', { class: 'card-sub' }, '所有引擎都走 OpenAI 兼容协议：Ollama 默认 http://localhost:11434/v1，llama.cpp server 默认 http://localhost:8080/v1，vLLM 默认 http://localhost:8000/v1。'))),

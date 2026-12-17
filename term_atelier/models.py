@@ -318,6 +318,35 @@ class TaskModelSettings(_Base):
     max_tokens: int | None = None
 
 
+class EmbeddingSettings(_Base):
+    """Optional OpenAI-compatible /v1/embeddings endpoint for semantic recall.
+
+    Works with local llama.cpp / Ollama serving a few-hundred-MB model
+    (bge-small-zh ~100MB, bge-base-zh ~200MB, bge-m3 ~2GB) or a cloud API
+    (SiliconFlow BGE-M3, OpenAI text-embedding-3-small).  Disabled by default:
+    retrieval falls back to lexical matching (Aho-Corasick + n-gram).
+    """
+
+    enabled: bool = False
+    base_url: str = "http://localhost:8083/v1"
+    api_key: str = ""
+    model: str = "bge-small-zh-v1.5"
+    timeout: float = 30.0
+    batch_size: int = 32
+
+
+class RetrievalSettings(_Base):
+    """How much knowledge gets fed to the model (pre-filtering knobs)."""
+
+    max_terms: int = 40          # hard cap on injected terms
+    max_corrections: int = 15    # hard cap on injected corrections
+    max_history: int = 3         # style examples from past conversations
+    budget_chars: int = 6000     # char budget for the knowledge section
+    chunk_chars: int = 1200      # split longer sources into per-chunk retrieval
+    vector_top_k: int = 12       # semantic candidates per kind
+    vector_min_score: float = 0.35  # cosine threshold to accept a vector hit
+
+
 class FileSettings(_Base):
     """Upload / parse size limits, configurable like MaiBot's [files] section."""
 
@@ -335,4 +364,6 @@ class AppConfig(_Base):
     active_model: str = ""
     task_models: dict[str, TaskModelSettings] = Field(default_factory=dict)
     files: FileSettings = Field(default_factory=FileSettings)
+    embedding: EmbeddingSettings = Field(default_factory=EmbeddingSettings)
+    retrieval: RetrievalSettings = Field(default_factory=RetrievalSettings)
     enabled_plugins: list[str] | None = None

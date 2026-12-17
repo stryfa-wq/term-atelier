@@ -7,6 +7,7 @@ from pathlib import Path
 from .backends.base import BackendError, LLMBackend, build_backend
 from .config import load_config
 from .guards import run_guards
+from .knowledge import KIND_CORRECTION, KIND_HISTORY, KIND_TERM, KnowledgeIndex
 from .learning import LearningService, _strip_fences
 from .models import (
     AppConfig,
@@ -45,6 +46,7 @@ class Orchestrator:
         self.plugins = PluginManager(
             plugin_root or Path("plugins"), self.config.enabled_plugins
         )
+        self.knowledge = KnowledgeIndex(store, lambda: self.config.embedding)
 
     # ------------------------------------------------------------- translate
     def build_context(self, request: TranslationRequest) -> dict:
@@ -82,6 +84,57 @@ class Orchestrator:
         # Longest match wins: if "主生产计划" matched, the contained "生产计划"
         # should not be injected or consistency-checked separately.
         term_hits = _longest_matches(request.text, term_hits)
+        retrieval = self.config.retrieval
+        # Score by occurrences x source-form length so the most load-bearing
+        # terms survive the cap; then hard-cap what gets injected.
+        norm_text = normalize(request.text)
+
+        def term_score(term: TermEntry) -> int:
+            forms = [normalize(term.source_term), *(normalize(a) for a in term.aliases)]
+            occurrences = sum(norm_text.count(form) for form in forms if form)
+            return max(occurrences, 1) * max(len(normalize(term.source_term)), 1)
+
+        term_hits.sort(key=term_score, reverse=True)
+        truncated_terms = len(term_hits) > retrieval.max_terms
+        term_hits = term_hits[:retrieval.max_terms]
+
+        # Semantic recall (optional): advisory terms + near-duplicate corrections.
+        semantic_terms: list[TermEntry] = []
+        if self.knowledge.enabled():
+            known = {term.id for term in term_hits}
+            for ref_id, _score in self.knowledge.search(
+                KIND_TERM, request.brand, request.version, pair, request.text,
+                top_k=retrieval.vector_top_k, min_score=retrieval.vector_min_score,
+            ):
+                if ref_id in known:
+                    continue
+                term = self.store.get_term(ref_id)
+                if term is not None and term.status == "approved":
+                    semantic_terms.append(term)
+                    known.add(ref_id)
+            known_memory = {item.id for item in memory_hits}
+            for ref_id, _score in self.knowledge.search(
+                KIND_CORRECTION, request.brand, request.version, pair, request.text,
+                top_k=retrieval.vector_top_k, min_score=retrieval.vector_min_score,
+            ):
+                if ref_id in known_memory:
+                    continue
+                correction = self.store.get_correction(ref_id)
+                if correction is not None and correction.status == "approved":
+                    memory_hits.append(correction)
+                    known_memory.add(ref_id)
+        truncated_memory = len(memory_hits) > retrieval.max_corrections
+        memory_hits = memory_hits[:retrieval.max_corrections]
+
+        # Style examples from past conversations (vector recall, n-gram fallback).
+        history_examples = self._history_examples(request, pair, retrieval.max_history)
+
+        # Char budget for the knowledge sections: trim advisory first, then
+        # corrections; hard-constraint lexical terms are trimmed last.
+        semantic_terms, memory_hits, history_examples, trimmed = _fit_budget(
+            term_hits, semantic_terms, memory_hits, history_examples,
+            retrieval.budget_chars,
+        )
 
         persona = self._resolve_persona(request, pair)
         addenda = self.plugins.prompt_addenda(
@@ -97,12 +150,86 @@ class Orchestrator:
             text=request.text, source_lang=request.source_lang,
             target_lang=request.target_lang, persona=persona,
             term_hits=term_hits, memory_hits=memory_hits, plugin_addenda=addenda,
+            semantic_terms=semantic_terms, history_examples=history_examples,
         )
         return {
             "pair": pair, "term_hits": term_hits, "memory_hits": memory_hits,
             "plugins": plugins, "persona": persona, "messages": messages,
             "addenda": addenda,
+            "semantic_terms": semantic_terms,
+            "history_examples": history_examples,
+            "retrieval": {
+                "semantic": self.knowledge.enabled(),
+                "error": self.knowledge.last_error,
+                "truncated_terms": truncated_terms,
+                "truncated_memory": truncated_memory,
+                "trimmed_for_budget": trimmed,
+            },
         }
+
+    def _history_examples(
+        self, request: TranslationRequest, pair: str, limit: int
+    ) -> list[StyleExample]:
+        if limit <= 0:
+            return []
+        recent = self.store.list_history(
+            brand=request.brand, version=request.version,
+            source_lang=request.source_lang, target_lang=request.target_lang,
+            limit=200,
+        )
+        candidates = [entry for entry in recent if entry.final_text.strip() and entry.source_text.strip()]
+        if not candidates:
+            return []
+        scored: list[tuple[str, float]] = []
+        if self.knowledge.enabled():
+            scored = self.knowledge.search(
+                KIND_HISTORY, request.brand, request.version, pair, request.text,
+                top_k=limit * 3, min_score=0.25,
+            )
+        if not scored:
+            scored = self.knowledge.lexical_similar(
+                request.text,
+                [(entry.id, entry.source_text) for entry in candidates],
+                top_k=limit * 3,
+            )
+        by_id = {entry.id: entry for entry in candidates}
+        ranked = sorted(
+            ((by_id[ref_id], score + (0.15 if by_id[ref_id].edited else 0.0))
+             for ref_id, score in scored if ref_id in by_id),
+            key=lambda item: item[1], reverse=True,
+        )
+        return [
+            StyleExample(source=entry.source_text[:400], target=entry.final_text[:400])
+            for entry, _score in ranked[:limit]
+        ]
+
+    def split_chunks(self, text: str) -> list[str]:
+        """Split long sources at sentence boundaries for per-chunk retrieval."""
+        limit = self.config.retrieval.chunk_chars
+        if limit <= 0 or len(text) <= limit:
+            return [text]
+        import re
+
+        sentences = re.split(r"(?<=[。！？；.!?\n])\s*", text)
+        chunks: list[str] = []
+        current = ""
+        for sentence in sentences:
+            if not sentence:
+                continue
+            while len(sentence) > limit:  # hard-cut oversized sentences
+                if current:
+                    chunks.append(current)
+                    current = ""
+                chunks.append(sentence[:limit])
+                sentence = sentence[limit:]
+            if len(current) + len(sentence) > limit and current:
+                chunks.append(current)
+                current = sentence
+            else:
+                current = f"{current}\n{sentence}" if current and not current.endswith("\n") else current + sentence
+        if current.strip():
+            chunks.append(current)
+        return chunks or [text]
 
     def finalize(
         self, request: TranslationRequest, context: dict, translation: str
@@ -130,19 +257,31 @@ class Orchestrator:
     def translate(self, request: TranslationRequest) -> TranslationResult:
         """One-shot translation (no visible trajectory)."""
         context = self.build_context(request)
-        translation = self.backend.complete(
-            context["messages"],
-            source_text=request.text, target_lang=request.target_lang,
-            source_lang=request.source_lang, term_hits=context["term_hits"],
-            memory_hits=context["memory_hits"], persona=context["persona"],
-            domain=request.domain, brand=request.brand, version=request.version,
-            task="draft",
-        )
+        chunks = self.split_chunks(request.text)
+        if len(chunks) > 1:
+            # Per-chunk retrieval keeps each prompt small and on-topic.
+            parts = []
+            for chunk in chunks:
+                chunk_context = self.build_context(request.model_copy(update={"text": chunk}))
+                parts.append(self._complete(chunk_context, request, text=chunk))
+            translation = "\n".join(part for part in parts if part.strip())
+        else:
+            translation = self._complete(context, request)
         result = self.finalize(request, context, translation)
         entry = self.record_history(request, result, draft=translation)
         if entry is not None:
             result = result.model_copy(update={"history_id": entry.id})
         return result
+
+    def _complete(self, context: dict, request: TranslationRequest, *, text: str | None = None) -> str:
+        return self.backend.complete(
+            context["messages"],
+            source_text=text or request.text, target_lang=request.target_lang,
+            source_lang=request.source_lang, term_hits=context["term_hits"],
+            memory_hits=context["memory_hits"], persona=context["persona"],
+            domain=request.domain, brand=request.brand, version=request.version,
+            task="draft",
+        )
 
     # --------------------------------------------------------------- history
     def record_history(
@@ -155,7 +294,7 @@ class Orchestrator:
     ) -> HistoryEntry | None:
         """Persist one translation conversation; never let it break the run."""
         try:
-            return self.store.add_history(HistoryEntry(
+            entry = self.store.add_history(HistoryEntry(
                 brand=request.brand,
                 version=request.version,
                 source_lang=request.source_lang,
@@ -169,6 +308,8 @@ class Orchestrator:
                 run_id=run_id,
                 guard_status=result.guard_status,
             ))
+            self.knowledge.index_history(entry)
+            return entry
         except Exception:  # noqa: BLE001 - history is best-effort
             return None
 
@@ -394,7 +535,7 @@ class Orchestrator:
         note: str | None = None,
         approve: bool = False,
     ) -> Correction:
-        return self.store.add_correction(
+        correction = self.store.add_correction(
             Correction(
                 brand=brand,
                 version=version,
@@ -409,6 +550,8 @@ class Orchestrator:
                 origin="taught",
             )
         )
+        self.knowledge.index_correction(correction)
+        return correction
 
     def add_term(
         self,
@@ -424,7 +567,7 @@ class Orchestrator:
         note: str | None = None,
         approve: bool = False,
     ) -> TermEntry:
-        return self.store.add_term(
+        term = self.store.add_term(
             TermEntry(
                 brand=brand,
                 version=version,
@@ -439,6 +582,8 @@ class Orchestrator:
                 origin="manual",
             )
         )
+        self.knowledge.index_term(term)
+        return term
 
     def save_persona(self, payload: PersonaInput) -> Persona:
         existing = self.store.get_persona(payload.id) if payload.id else None
@@ -465,9 +610,12 @@ class Orchestrator:
 
     # ---------------------------------------------------------------- learn
     def learn(self, request: LearnRequest, *, allow_llm: bool = True) -> LearningReport:
-        return LearningService(self.store, self.backend).learn(
-            request, allow_llm=allow_llm
-        )
+        report = LearningService(self.store, self.backend).learn(request, allow_llm=allow_llm)
+        for term in report.terms_added:
+            self.knowledge.index_term(term)
+        for correction in report.corrections_added:
+            self.knowledge.index_correction(correction)
+        return report
 
     # ------------------------------------------------------------- settings
     def update_quality(self, quality: QualitySettings) -> None:
@@ -498,6 +646,46 @@ def _effective_model(backend) -> str:
             parts = used.split(":")
             return parts[-1].replace(" (故障转移)", "") if len(parts) >= 3 else getattr(backend, "model", "")
     return getattr(backend, "model", "")
+
+
+def _knowledge_chars(
+    terms: list, semantic: list, corrections: list, history: list
+) -> int:
+    total = 0
+    for term in list(terms) + list(semantic):
+        total += len(term.source_term) + len(term.target_term) + 12
+    for item in corrections:
+        total += len(item.source_span) + len(item.accepted) + sum(len(r) for r in item.rejected) + 30
+    for example in history:
+        total += len(example.source) + len(example.target) + 20
+    return total
+
+
+def _fit_budget(
+    term_hits: list, semantic_terms: list, memory_hits: list,
+    history_examples: list, budget: int,
+) -> tuple[list, list, list, bool]:
+    """Trim the advisory knowledge sections to stay inside the char budget."""
+    semantic_terms = list(semantic_terms)
+    memory_hits = list(memory_hits)
+    history_examples = list(history_examples)
+    if budget <= 0:
+        return semantic_terms, memory_hits, history_examples, False
+    trimmed = False
+
+    def over() -> bool:
+        return _knowledge_chars(term_hits, semantic_terms, memory_hits, history_examples) > budget
+
+    while over() and history_examples:
+        history_examples.pop()
+        trimmed = True
+    while over() and semantic_terms:
+        semantic_terms.pop()
+        trimmed = True
+    while over() and memory_hits:
+        memory_hits.pop()
+        trimmed = True
+    return semantic_terms, memory_hits, history_examples, trimmed
 
 
 def _longest_matches(text: str, terms: list) -> list:

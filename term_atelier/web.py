@@ -170,7 +170,9 @@ def create_app(data_dir: Path | None = None, plugin_root: Path | None = None) ->
     def create_term(payload: TermEntry) -> dict[str, Any]:
         if payload.status not in STATUSES:
             raise HTTPException(400, "未知状态")
-        return state.store.add_term(payload).model_dump(mode="json")
+        term = state.store.add_term(payload)
+        state.orchestrator.knowledge.index_term(term)
+        return term.model_dump(mode="json")
 
     @app.patch("/api/terms/{term_id}")
     def update_term(term_id: str, payload: dict[str, Any]) -> dict[str, Any]:
@@ -178,12 +180,14 @@ def create_app(data_dir: Path | None = None, plugin_root: Path | None = None) ->
         updated = state.store.update_term(term_id, **payload)
         if updated is None:
             raise HTTPException(404, "术语不存在")
+        state.orchestrator.knowledge.index_term(updated)
         return updated.model_dump(mode="json")
 
     @app.delete("/api/terms/{term_id}")
     def delete_term(term_id: str) -> dict[str, Any]:
         if not state.store.delete_term(term_id):
             raise HTTPException(404, "术语不存在")
+        state.orchestrator.knowledge.remove(term_id)
         return {"ok": True}
 
     # ------------------------------------------------------- corrections
@@ -207,7 +211,9 @@ def create_app(data_dir: Path | None = None, plugin_root: Path | None = None) ->
     def create_correction(payload: Correction) -> dict[str, Any]:
         if payload.status not in STATUSES:
             raise HTTPException(400, "未知状态")
-        return state.store.add_correction(payload).model_dump(mode="json")
+        correction = state.store.add_correction(payload)
+        state.orchestrator.knowledge.index_correction(correction)
+        return correction.model_dump(mode="json")
 
     @app.patch("/api/corrections/{correction_id}")
     def update_correction(correction_id: str, payload: dict[str, Any]) -> dict[str, Any]:
@@ -215,12 +221,14 @@ def create_app(data_dir: Path | None = None, plugin_root: Path | None = None) ->
         updated = state.store.update_correction(correction_id, **payload)
         if updated is None:
             raise HTTPException(404, "纠错记忆不存在")
+        state.orchestrator.knowledge.index_correction(updated)
         return updated.model_dump(mode="json")
 
     @app.delete("/api/corrections/{correction_id}")
     def delete_correction(correction_id: str) -> dict[str, Any]:
         if not state.store.delete_correction(correction_id):
             raise HTTPException(404, "纠错记忆不存在")
+        state.orchestrator.knowledge.remove(correction_id)
         return {"ok": True}
 
     # ---------------------------------------------------------- personas
@@ -309,6 +317,7 @@ def create_app(data_dir: Path | None = None, plugin_root: Path | None = None) ->
             origin="edit",
             note="对话翻译中人工修改译文，自动记为纠错记忆。",
         ))
+        state.orchestrator.knowledge.index_correction(correction)
         return {
             "ok": True,
             "entry": updated.model_dump(mode="json") if updated else None,
@@ -319,6 +328,7 @@ def create_app(data_dir: Path | None = None, plugin_root: Path | None = None) ->
     def delete_history(history_id: str) -> dict[str, Any]:
         if not state.store.delete_history(history_id):
             raise HTTPException(404, "历史记录不存在")
+        state.orchestrator.knowledge.remove(history_id)
         return {"ok": True}
 
     # ------------------------------------------------------- persona distill
@@ -598,6 +608,25 @@ def create_app(data_dir: Path | None = None, plugin_root: Path | None = None) ->
         except (ValueError, OSError, json.JSONDecodeError) as exc:
             raise HTTPException(500, f"安装失败：{exc}") from exc
         return {"ok": True, "plugin": detail}
+
+    # ----------------------------------------------------------- knowledge
+    @app.get("/api/knowledge/status")
+    def knowledge_status() -> dict[str, Any]:
+        knowledge = state.orchestrator.knowledge
+        return {
+            "enabled": knowledge.enabled(),
+            "counts": state.store.count_vectors(),
+            "last_error": knowledge.last_error,
+            "retrieval": state.config.retrieval.model_dump(mode="json"),
+        }
+
+    @app.post("/api/embeddings/test")
+    def test_embeddings() -> dict[str, Any]:
+        return state.orchestrator.knowledge.probe()
+
+    @app.post("/api/knowledge/reindex")
+    def reindex_knowledge() -> dict[str, Any]:
+        return state.orchestrator.knowledge.rebuild()
 
     # ---------------------------------------------------------- settings
     @app.get("/api/settings")
