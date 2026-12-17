@@ -86,6 +86,7 @@
     copy: ['M9 9h11v11a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2V11', 'M15 5H5a2 2 0 0 0-2 2v10'],
     paste: ['M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2', 'M9 2h6v4H9z'],
     exitZen: ['M4 14h6v6', 'M20 10h-6V4', 'M14 10L21 3', 'M3 21l7-7'],
+    enterZen: ['M15 3h6v6', 'M9 21H3v-6', 'M21 3l-7 7', 'M3 21l7-7'],
   };
   // select 宽度自适应当前选中项文字：原生 select 按最长选项占宽，选中短项会留大片空白。
   function autosizeSelect(select, extra = 22) {
@@ -287,8 +288,9 @@
     }
   });
   applyZen();
-  // 退出精简钮只留图标：收缩箭头，文字去掉
+  // 进入/退出精简钮都用同套线性图标：进入=扩张箭头，退出=收缩箭头
   if (zenExit) zenExit.replaceChildren(icon(ICONS.exitZen, 14));
+  if (zenToggle) zenToggle.replaceChildren(icon(ICONS.enterZen, 13));
 
   // ---------------------------------------------------------------- themes
   // 主题档位与配色移植自 astock-platform（浅色/深色/高端/国色 + 自定义），
