@@ -221,3 +221,36 @@ def test_retrieve_step_carries_structured_knowledge(store, fake_backend):
 
 def test_agent_run_not_found(client: TestClient):
     assert client.get("/api/agent/runs/nope").status_code == 404
+
+
+def test_segment_context_is_injected_into_prompt(store, fake_backend):
+    """Document translation passes the previous segment + doc glossary for continuity."""
+    orch = Orchestrator(store, fake_backend, plugin_root=PROJECT_ROOT / "plugins")
+    orch.plugins.set_enabled([])
+    fake_backend.reply = "It is disabled."
+    runner = AgentRunner(orch)
+    run = runner.submit(AgentTranslateRequest(
+        text="该字段已停用。", brand="b", version="v1", deep=False,
+        prev_source="成本中心已停用。", prev_translation="The cost center is disabled.",
+        doc_terms=[{"source": "成本中心", "target": "Cost Center"}],
+    ))
+    done = _wait(runner, run.id)
+    assert done.status == "done"
+    seen = fake_backend.calls[-1][0]["content"]
+    assert "Previous segment" in seen
+    assert "The cost center is disabled." in seen
+    assert "Document glossary" in seen
+    assert "成本中心 => Cost Center" in seen
+    assert "do NOT re-translate" in seen
+
+
+def test_no_context_sections_without_segment_context(store, fake_backend):
+    orch = Orchestrator(store, fake_backend, plugin_root=PROJECT_ROOT / "plugins")
+    orch.plugins.set_enabled([])
+    fake_backend.reply = "ok"
+    runner = AgentRunner(orch)
+    run = runner.submit(AgentTranslateRequest(text="独立一句", brand="b", version="v1", deep=False))
+    done = _wait(runner, run.id)
+    assert done.status == "done"
+    seen = fake_backend.calls[-1][0]["content"]
+    assert "Previous segment" not in seen and "Document glossary" not in seen

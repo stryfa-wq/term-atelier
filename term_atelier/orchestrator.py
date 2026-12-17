@@ -153,6 +153,8 @@ class Orchestrator:
             target_lang=request.target_lang, persona=persona,
             term_hits=term_hits, memory_hits=memory_hits, plugin_addenda=addenda,
             semantic_terms=semantic_terms, history_examples=history_examples,
+            prev_source=request.prev_source, prev_translation=request.prev_translation,
+            doc_terms=request.doc_terms,
         )
         return {
             "pair": pair, "term_hits": term_hits, "memory_hits": memory_hits,

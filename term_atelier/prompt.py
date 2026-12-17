@@ -47,6 +47,9 @@ def build_system_prompt(
     examples: list[StyleExample] | None = None,
     semantic_terms: list[TermEntry] | None = None,
     history_examples: list[StyleExample] | None = None,
+    prev_source: str | None = None,
+    prev_translation: str | None = None,
+    doc_terms: list[dict[str, str]] | None = None,
 ) -> str:
     sections: list[str] = []
     if persona is not None:
@@ -94,6 +97,26 @@ def build_system_prompt(
         for term in semantic_terms:
             lines.append(f"- {term.source_term} => {term.target_term}")
         sections.append("\n".join(lines))
+    if doc_terms:
+        lines = [
+            "Document glossary (the whole document uses these renderings; keep them consistent even if this segment only contains part of a term):"
+        ]
+        for item in doc_terms:
+            src_term = item.get("source", "")
+            dst_term = item.get("target", "")
+            if src_term and dst_term:
+                lines.append(f"- {src_term} => {dst_term}")
+        sections.append("\n".join(lines))
+    if prev_source or prev_translation:
+        lines = [
+            "This segment is part of a longer document. Previous segment (for context and continuity only — do NOT re-translate it, do NOT repeat it in your output):"
+        ]
+        if prev_source:
+            lines.append(f"Previous source:\n{prev_source.strip()}")
+        if prev_translation:
+            lines.append(f"Previous translation:\n{prev_translation.strip()}")
+        lines.append("Keep pronouns, references (\"it\", \"this field\", \"the above\"), tense and wording consistent with the previous translation. Translate ONLY the new source segment.")
+        sections.append("\n".join(lines))
     if history_examples:
         lines = ["Recent approved translations for similar tickets — match their style and wording:"]
         for example in history_examples:
@@ -118,6 +141,9 @@ def build_messages(
     plugin_addenda: list[tuple[str, str]] | None = None,
     semantic_terms: list[TermEntry] | None = None,
     history_examples: list[StyleExample] | None = None,
+    prev_source: str | None = None,
+    prev_translation: str | None = None,
+    doc_terms: list[dict[str, str]] | None = None,
 ) -> list[dict[str, str]]:
     examples = list(persona.examples) if persona is not None else []
     system = build_system_prompt(
@@ -130,6 +156,9 @@ def build_messages(
         examples=examples,
         semantic_terms=semantic_terms,
         history_examples=history_examples,
+        prev_source=prev_source,
+        prev_translation=prev_translation,
+        doc_terms=doc_terms,
     )
     return [
         {"role": "system", "content": system},

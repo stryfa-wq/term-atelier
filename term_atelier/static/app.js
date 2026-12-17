@@ -1284,6 +1284,8 @@
     const summaryBox = el('div', { class: 'doc-summary' });
     const glossaryBox = el('div', { class: 'doc-summary', hidden: true });
     let glossaryTimer = null;
+    let docGlossary = null;   // 全篇预扫描结果，作为每段的「文档术语表」注入
+    let contextMode = localStorage.getItem('ta.doc_ctx') !== '0';
     async function refreshGlossary() {
       const text = paste.value.trim();
       if (!text) { glossaryBox.hidden = true; return; }
@@ -1296,6 +1298,7 @@
             domain: (t.domain || '').trim() || null,
           },
         });
+        docGlossary = g;
         if (!g.term_total && !g.correction_total) { glossaryBox.hidden = true; return; }
         const chip = (source, target, title) => el('span', { class: 'hit', title: title || '' },
           source, el('span', { class: 'arrow' }, '→'), el('span', { class: 'to' }, target));
@@ -1436,16 +1439,22 @@
     }
 
     async function translateChunk(index, onUpdate) {
-      const started = await api('/api/agent/translate', {
-        method: 'POST',
-        body: {
-          text: chunks[index], source_lang: t.source, target_lang: t.target,
-          brand: state.brand, version: state.version, project: state.project,
-          domain: (t.domain || '').trim() || null, persona_id: t.persona || null,
-          polish: !!t.polish, polish_style: t.polish ? (t.polish_style || null) : null,
-          country: t.country || null, deep: t.deep !== false, max_rounds: 2, show_prompt: false,
-        },
-      });
+      const body = {
+        text: chunks[index], source_lang: t.source, target_lang: t.target,
+        brand: state.brand, version: state.version, project: state.project,
+        domain: (t.domain || '').trim() || null, persona_id: t.persona || null,
+        polish: !!t.polish, polish_style: t.polish ? (t.polish_style || null) : null,
+        country: t.country || null, deep: t.deep !== false, max_rounds: 2, show_prompt: false,
+      };
+      // 跨段上下文：上一段原文/译文（保证指代、时态、用词衔接）+ 全篇术语表（跨段译法一致）
+      if (contextMode && index > 0) {
+        body.prev_source = chunks[index - 1].slice(-1200);
+        body.prev_translation = (chunkStates[index - 1]?.translation || '').slice(-1200);
+      }
+      if (contextMode && docGlossary && docGlossary.terms?.length) {
+        body.doc_terms = docGlossary.terms.slice(0, 80).map((x) => ({ source: x.source, target: x.target }));
+      }
+      const started = await api('/api/agent/translate', { method: 'POST', body });
       for (;;) {
         await new Promise((r) => setTimeout(r, 400));
         const run = await api(`/api/agent/runs/${encodeURIComponent(started.run_id)}`);
@@ -1561,6 +1570,10 @@
           el('label', { class: 'field', style: 'flex:1 1 320px' }, el('span', { class: 'lbl' }, '上传文档（txt / md / docx / pdf / xlsx / pptx / html / csv）'), fileInput),
           el('p', { class: 'small muted', style: 'margin:0;flex:1 1 260px' }, '当前翻译设置全部生效：语言对、产品范围、领域、人设、润色原文、深度校订——与即时翻译共用。')),
         el('p', { class: 'small muted', style: 'margin:0' }, `本次将按：${prefBits.join(' · ')}（要改去「01 即时翻译」的翻译偏好，这里跟着走）`),
+        el('label', { class: 'inline-toggle', title: '每段翻译带上上一段原文/译文与全篇术语表，避免跨段指代、时态、用词不一致；关掉更省 token' },
+          el('input', { type: 'checkbox', checked: contextMode,
+            onchange: (e) => { contextMode = e.target.checked; localStorage.setItem('ta.doc_ctx', contextMode ? '1' : '0'); } }),
+          '跨段上下文（上一段原文/译文 + 文档术语表）'),
         el('label', { class: 'field' }, el('span', { class: 'lbl' }, '文档全文'), paste),
         status,
         barWrap),

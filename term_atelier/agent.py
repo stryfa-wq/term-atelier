@@ -327,12 +327,28 @@ class AgentRunner:
             constraints.append(
                 f"- {item.source_span} 必须译为 {item.accepted}；禁止译为 {rejected}"
             )
+        context_bits = []
+        if request.prev_translation:
+            context_bits.append(
+                "Previous segment translation (keep pronouns/references/tense consistent with it; do NOT repeat it):\n"
+                + request.prev_translation.strip()
+            )
+        if request.doc_terms:
+            context_bits.append(
+                "Document glossary:\n"
+                + "\n".join(
+                    f"- {t.get('source', '')} => {t.get('target', '')}"
+                    for t in request.doc_terms if t.get("source") and t.get("target")
+                )
+            )
+        context_text = ("\n\n" + "\n\n".join(context_bits)) if context_bits else ""
         user = (
             f"Source language: {request.source_lang}; target language: {request.target_lang}.\n\n"
             f"Source text:\n{request.text}\n\n"
             f"First draft:\n{draft}\n\n"
             "Approved terminology and corrections:\n"
             + ("\n".join(constraints) if constraints else "- (none)")
+            + context_text
             + "\n\nReturn the final improved translation only."
         )
         return [

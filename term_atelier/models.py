@@ -229,6 +229,11 @@ class TranslationRequest(_Base):
     polish_style: str | None = None
     # Target country for locale-specific banned-word checks (US/DE/JP/...).
     country: str | None = None
+    # 文档分段翻译时的上下文：上一段原文/译文（只作参考，帮助跨段指代与衔接一致）
+    prev_source: str | None = None
+    prev_translation: str | None = None
+    # 本文档术语表（预扫描汇总，来自 doc glossary；按段仍会精确命中注入）
+    doc_terms: list[dict[str, str]] | None = None
 
 
 class TranslationResult(_Base):
