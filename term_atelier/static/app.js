@@ -2431,7 +2431,7 @@
     const params = new URLSearchParams({ brand: state.brand, version: state.version });
     if (sf === 'all') params.set('all_scopes', 'true');
     else params.set('project', state.project);
-    if (c.status) params.set('status', c.status);
+    if (c.status && c.status !== 'any') params.set('status', c.status);
     if (c.q.trim()) params.set('q', c.q.trim());
     let items = await api(`/api/corrections?${params}`);
     if (sf === 'project') items = items.filter((it) => it.project === state.project && it.project !== '*');
@@ -2473,12 +2473,14 @@
         if (ev && ev.currentTarget) ev.currentTarget.textContent = includeArchived ? 'AI 提炼（含归档）' : 'AI 提炼';
       }
     }
-    // 全局规则（AI 提炼、人工启用）与单次纠错分开管理：单次纠错不动全局
-    const rules = c.items.filter((it) => it.source_span === '*');
-    const raws = c.items.filter((it) => it.source_span !== '*');
+    // 全局规则（AI 提炼、人工启用）与单次纠错分开管理：单次纠错不动全局。
+    // 默认视图不含归档：提炼过的属于「历史」，只在归档区或状态筛选「已归档」时才出现。
+    const visible = c.status ? c.items : c.items.filter((it) => it.status !== 'retired');
+    const rules = visible.filter((it) => it.source_span === '*');
+    const raws = visible.filter((it) => it.source_span !== '*');
     const activeRules = rules.filter((it) => it.status === 'approved');
     const proposals = rules.filter((it) => it.status === 'candidate');
-    const archivedRaws = raws.filter((it) => it.status === 'retired');
+    const archivedRaws = c.items.filter((it) => it.source_span !== '*' && it.status === 'retired');
     const freshRaws = raws.filter((it) => it.status !== 'retired');
     let purgeDays = 30;
     async function purgeArchived() {
@@ -2506,8 +2508,9 @@
         })),
       el('label', { class: 'field' }, el('span', { class: 'lbl' }, '状态'),
         el('select', { class: 'input', onchange: (e) => { c.status = e.target.value; renderView(); } },
-        el('option', { value: '' }, '全部'),
-        Object.entries(CORR_LABEL).map(([key, label]) => el('option', { value: key, selected: c.status === key }, label)))),
+          el('option', { value: '', selected: !c.status }, '未归档（默认）'),
+          el('option', { value: 'any', selected: c.status === 'any' }, '全部（含归档）'),
+          Object.entries(CORR_LABEL).map(([key, label]) => el('option', { value: key, selected: c.status === key }, label)))),
       el('label', { class: 'field', style: 'flex:0 0 auto' }, el('span', { class: 'lbl' }, '范围'),
         el('select', { class: 'input', onchange: (e) => { c.scopeFilter = e.target.value; renderView(); } },
           el('option', { value: 'current', selected: sf === 'current' }, '当前范围+通用'),
@@ -2547,7 +2550,7 @@
     const pending = raws.filter((it) => it.status === 'candidate').length;
     const digest = el('section', { class: 'card corr-digest' },
       el('div', { class: 'digest-stats' },
-        el('span', { class: 'digest-num' }, `单次纠错 ${raws.length} 条`),
+        el('span', { class: 'digest-num' }, `未归档纠错 ${freshRaws.length} 条`),
         el('span', { class: 'tag approved' }, `已启用 ${approved}`),
         el('span', { class: 'tag candidate' }, `待提炼 ${pending}`),
         activeRules.length ? el('span', { class: 'tag approved' }, `生效规则 ${activeRules.length}`) : null,
@@ -2577,7 +2580,7 @@
             el('button', { class: 'btn sm ghost', onclick: () => deleteItem('corrections', it.id) }, '删除'))))) : null) : null,
       el('details', { class: 'digest-archived' },
         el('summary', {}, archivedRaws.length
-          ? `历史归档 ${archivedRaws.length} 条（提炼读过的不再重读、不注入；与最近新增分开）`
+          ? `历史归档 ${archivedRaws.length} 条（已提炼过的历史纠错，不再喂 AI；不出现在新增里）`
           : '历史归档（暂无）：点「AI 提炼」后读过的纠错会自动归档到这里；手动点「停用」也会归档'),
         archivedRaws.length ? el('div', { class: 'row', style: 'margin:10px 0 6px;align-items:flex-end;gap:8px' },
           el('label', { class: 'field', style: 'flex:0 0 auto' }, el('span', { class: 'lbl' }, '清理范围'),
@@ -2590,7 +2593,7 @@
           el('span', { class: 'digest-meta' }, `${(it.updated_at || it.created_at || '').slice(0, 10)} · ${(it.note || '').slice(0, 40)}`),
           el('button', { class: 'btn sm ghost', onclick: () => deleteItem('corrections', it.id) }, '删除')))) : null),
       freshRaws.length ? el('div', {},
-        el('p', { class: 'digest-rules-title' }, '最近新增（未归档）'),
+        el('p', { class: 'digest-rules-title' }, '新增纠错（未提炼，等待 AI 归纳）'),
         el('ul', { class: 'digest-feed' }, freshRaws.slice(0, 6).map((it) => el('li', {},
           el('span', { class: 'digest-src' }, `「${it.source_span}」`),
           (it.rejected || []).length ? el('span', { class: 'digest-bad' }, `别译作 ${(it.rejected || []).join('、')}`) : null,
