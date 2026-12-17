@@ -820,12 +820,15 @@ textarea.agent-input::placeholder { font-size: 12.5px; line-height: 1.7; color: 
 
 /* ---------------- workbench drawer ---------------- */
 .nav-drawer-btn {
-  display: flex; align-items: center; gap: 10px; width: 100%;
-  padding: 10px 12px; border: 1px dashed var(--line-2); border-radius: 8px;
+  display: flex; align-items: center; gap: 12px; width: 100%;
+  padding: 9px 10px; border: 0; border-left: 2px solid transparent; border-radius: var(--radius);
   background: transparent; color: var(--ink-2); font: inherit; font-size: 14px;
   cursor: pointer; text-align: left;
+  transition: background .15s, color .15s, border-color .15s;
 }
-.nav-drawer-btn:hover { border-color: var(--teal); color: var(--teal-ink); background: var(--teal-wash); }
+.nav-drawer-btn:hover { background: color-mix(in srgb, var(--teal) 8%, transparent); color: var(--ink); }
+.nav-drawer-btn.active { background: var(--teal-wash); color: var(--teal-ink); border-left-color: var(--teal); font-weight: 600; }
+.nav-drawer-btn.active .nav-idx { color: var(--teal); }
 .drawer[hidden], .drawer-mask[hidden] { display: none; }
 .drawer-mask { position: fixed; inset: 0; background: rgba(22, 32, 29, .35); backdrop-filter: blur(2px); z-index: 60; }
 .drawer {

@@ -48,9 +48,20 @@ class AgentRunner:
         self._pool = ThreadPoolExecutor(max_workers=workers, thread_name_prefix="ta-agent")
 
     # -------------------------------------------------------------- public API
+    MAX_RUNS = 200
+
     def submit(self, request: AgentTranslateRequest) -> AgentRun:
         run = AgentRun(id=f"run_{uuid.uuid4().hex[:12]}", request=request)
         self._runs[run.id] = run
+        # Runs live in memory only; a long document translate creates one per
+        # chunk, so keep the newest N and drop the oldest finished ones.
+        if len(self._runs) > self.MAX_RUNS:
+            finished = sorted(
+                (r for r in self._runs.values() if r.status in {"done", "error"}),
+                key=lambda r: r.created_at,
+            )
+            for stale in finished[: len(self._runs) - self.MAX_RUNS]:
+                self._runs.pop(stale.id, None)
         self._pool.submit(self._execute, run)
         return run
 

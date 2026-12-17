@@ -832,8 +832,8 @@
 
   // ------------------------------------------------------------------ chrome
   const VIEW_META = {
-    translate: { eyebrow: 'QUICK', title: '即时翻译', sub: '就地翻译一段文本：智能体逐步检索记忆、规划、起草、深度校订并守卫复核，思考过程与最终译文都在下方展开。整篇文档请去「工作台」。' },
-    docs: { eyebrow: 'DOCS', title: '工作台', sub: '文档翻译：上传或粘贴 txt/md，切成段落逐段实时翻译——每段都走与即时翻译相同的术语、纠错记忆、全局规则、人设与守卫；完成后拼装全文可复制或下载。docx/pdf 按规划二期。' },
+    translate: { eyebrow: 'QUICK', title: '即时翻译', sub: '就地翻译一段文本：智能体逐步检索记忆、规划、起草、深度校订并守卫复核，思考过程与最终译文都在下方展开。整篇文档请去「文档翻译」。' },
+    docs: { eyebrow: 'DOCS', title: '文档翻译', sub: '上传 txt / md / docx / pdf / xlsx / pptx / html / csv（或直接粘贴），切成段落逐段实时翻译——每段都走与即时翻译相同的术语、纠错记忆、全局规则、人设与守卫；完成后拼装全文，可复制或下载。' },
     learn: { eyebrow: 'STUDY', title: '学习', sub: '把技术文档或群聊片段交给工坊抽取候选术语与纠错。候选先进入待审核队列，人工确认后才会用于翻译。' },
     terms: { eyebrow: 'GLOSSARY', title: '术语表', sub: '按产品、版本与项目隔离；通用（*）条目对所有范围生效。只有“已启用”的术语会进入翻译提示词。' },
     corrections: { eyebrow: 'MEMORY', title: '纠错记忆', sub: '记录“不要这样译，要那样译”。已启用的条目会在翻译时注入提示词，并在译文里被 reject-guard 复核。' },
@@ -875,6 +875,8 @@
     $('#page-title').textContent = meta.title;
     $('#page-sub').textContent = meta.sub;
     $$('.nav a').forEach((link) => link.classList.toggle('active', link.dataset.view === view));
+    const drawerBtn = $('#open-drawer');
+    if (drawerBtn) drawerBtn.classList.toggle('active', inDrawer);
     if (inDrawer) setDrawerChrome(view);
   }
 
@@ -1214,14 +1216,23 @@
     let running = false;
     const status = el('p', { class: 'small muted', style: 'margin:0' }, '上传或粘贴文档后开始；每段都走即时翻译同一套术语 / 纠错记忆 / 全局规则 / 人设。');
     const fileInput = el('input', {
-      class: 'input', type: 'file', accept: '.txt,.md,.markdown,text/plain,text/markdown', style: 'padding:4px 8px',
-      onchange: () => {
+      class: 'input', type: 'file',
+      accept: '.txt,.md,.markdown,.docx,.pdf,.xlsx,.xlsm,.pptx,.csv,.html,.htm,text/plain,text/markdown',
+      style: 'padding:4px 8px',
+      onchange: async () => {
         const f = fileInput.files && fileInput.files[0];
         if (!f) return;
         fileInput.dataset.name = f.name.replace(/\.[^.]+$/, '');
-        const reader = new FileReader();
-        reader.onload = () => { paste.value = String(reader.result || ''); refresh(); };
-        reader.readAsText(f);
+        status.textContent = `正在解析 ${f.name}…`;
+        try {
+          // 复用学习页的后端解析：docx / pdf / xlsx / pptx / html 都能读
+          const parsed = await uploadDocument(f);
+          paste.value = String(parsed.text || '');
+          refresh();
+        } catch (error) {
+          status.textContent = `解析失败：${error.message}`;
+          toast(error.message, true);
+        }
       },
     });
     const paste = el('textarea', { class: 'input', rows: 10, style: 'font-size:13px;line-height:1.6', placeholder: '或直接粘贴全文（Markdown / 纯文本）…' });
@@ -1233,7 +1244,7 @@
       el('p', { class: 'small muted', style: 'margin:0 0 8px' }, '译文全文（按段序拼装）：'),
       outText,
       el('div', { class: 'row', style: 'margin-top:10px;gap:8px' },
-        el('button', { class: 'btn', onclick: () => { navigator.clipboard.writeText(outWrap.dataset.text || '').then(() => toast('已复制全文')); } }, '复制全文'),
+        el('button', { class: 'btn', onclick: () => copyText(outWrap.dataset.text, '已复制全文') }, '复制全文'),
         el('button', { class: 'btn', onclick: () => {
           const blob = new Blob([outWrap.dataset.text || ''], { type: 'text/markdown' });
           const a = el('a', { href: URL.createObjectURL(blob), download: `${fileInput.dataset.name || 'translated'}.md` });
@@ -1273,6 +1284,7 @@
       progress.replaceChildren();
       outWrap.hidden = false;
       const out = [];
+      let failed = 0;
       const lis = chunks.map((c, i) => {
         const li = el('li', {},
           el('span', { class: 'digest-src' }, `第 ${i + 1}/${chunks.length} 段`),
@@ -1287,6 +1299,7 @@
           out.push(await translateChunk(chunks[i]));
           lis[i].lastElementChild.textContent = '完成';
         } catch (error) {
+          failed += 1;
           lis[i].lastElementChild.textContent = `失败：${error.message}`;
           out.push(chunks[i]);
         }
@@ -1296,14 +1309,25 @@
       runBtn.textContent = '开始翻译';
       runBtn.disabled = false;
       running = false;
-      status.textContent = `完成：共 ${chunks.length} 段已翻译并拼装全文；每段照常进「历史对话」，可继续记纠错。`;
+      status.textContent = failed
+        ? `完成：共 ${chunks.length} 段，其中 ${failed} 段失败（已保留原文，详见进度列表）；每段照常进「历史对话」。`
+        : `完成：共 ${chunks.length} 段已翻译并拼装全文；每段照常进「历史对话」，可继续记纠错。`;
     };
     activeActions().replaceChildren(runBtn);
+    const prefBits = [
+      `${t.source} → ${t.target}`,
+      `范围 ${state.brand}/${state.version}/${state.project}`,
+      `人设 ${t.persona ? '指定' : '自动'}`,
+      `润色原文 ${t.polish ? '开' : '关'}`,
+      `深度校订 ${t.deep !== false ? '开' : '关'}`,
+    ];
+    if (t.domain.trim()) prefBits.splice(2, 0, `业务域 ${t.domain.trim()}`);
     activeView().replaceChildren(
       el('div', { class: 'card stack' },
         el('div', { class: 'row', style: 'align-items:flex-end;gap:10px;flex-wrap:wrap' },
-          el('label', { class: 'field', style: 'flex:1 1 320px' }, el('span', { class: 'lbl' }, '上传文档（txt / md；docx、pdf 即将支持）'), fileInput),
+          el('label', { class: 'field', style: 'flex:1 1 320px' }, el('span', { class: 'lbl' }, '上传文档（txt / md / docx / pdf / xlsx / pptx / html / csv）'), fileInput),
           el('p', { class: 'small muted', style: 'margin:0;flex:1 1 260px' }, '当前翻译设置全部生效：语言对、产品范围、领域、人设、润色原文、深度校订——与即时翻译共用。')),
+        el('p', { class: 'small muted', style: 'margin:0' }, `本次将按：${prefBits.join(' · ')}（要改去「01 即时翻译」的翻译偏好，这里跟着走）`),
         el('label', { class: 'field' }, el('span', { class: 'lbl' }, '文档全文'), paste),
         status,
         el('details', { class: 'digest-archived' }, el('summary', {}, '翻译进度'), progress)),
@@ -1721,7 +1745,7 @@
 
     if (!state.overview || state.overview.stats.terms === 0) {
       view.append(el('p', { class: 'small muted', style: 'margin:14px 4px 0' },
-        `当前范围 ${scopeLabel()} 还没有术语——点左上角「工作台」到「学习」导入文档，或在「术语表」手工添加。`));
+        `当前范围 ${scopeLabel()} 还没有术语——点左侧「设置」进「学习」导入文档，或在「术语表」手工添加。`));
     }
   }
 
@@ -1856,25 +1880,32 @@
     }
   }
 
-  async function copyTranslation() {
-    const result = state.translate.result;
-    if (!result) { toast('还没有译文可复制', true); return; }
+  /** Copy text, falling back to execCommand on plain http (no secure context). */
+  async function copyText(value, okMessage = '已复制') {
+    const text = value || '';
+    if (!text) { toast('没有可复制的内容', true); return false; }
     try {
-      await navigator.clipboard.writeText(result.translation);
-      toast('译文已复制');
+      await navigator.clipboard.writeText(text);
+      toast(okMessage);
+      return true;
     } catch (_) {
-      // Clipboard API needs a secure context / permission. Fallback that works
-      // even on plain http and older browsers.
       const area = document.createElement('textarea');
-      area.value = result.translation;
+      area.value = text;
       area.style.position = 'fixed';
       area.style.opacity = '0';
       document.body.append(area);
       area.select();
       const ok = document.execCommand && document.execCommand('copy');
       area.remove();
-      toast(ok ? '译文已复制' : '浏览器不允许访问剪贴板，请手动选中译文复制', !ok);
+      toast(ok ? okMessage : '浏览器不允许访问剪贴板，请手动选中复制', !ok);
+      return !!ok;
     }
+  }
+
+  async function copyTranslation() {
+    const result = state.translate.result;
+    if (!result) { toast('还没有译文可复制', true); return; }
+    await copyText(result.translation, '译文已复制');
   }
 
   // Global shortcuts, registered once. Ctrl on Windows/Linux, Cmd on macOS.
@@ -4024,7 +4055,7 @@
     }
     $('#open-drawer').addEventListener('click', () => {
       location.hash = state.lastDrawerView && DRAWER_VIEWS.has(state.lastDrawerView)
-        ? `#/${state.lastDrawerView}` : '#/learn';
+        ? `#/${state.lastDrawerView}` : '#/settings';
     });
     $('#drawer-close').addEventListener('click', closeDrawer);
     $('#drawer-mask').addEventListener('click', closeDrawer);

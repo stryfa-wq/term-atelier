@@ -394,8 +394,26 @@ def _safe_plugin_id(value: str) -> str:
     return slug
 
 
+def _contained_folder(plugin_root: Path, safe_id: str) -> Path:
+    """Join a sanitised id onto plugin_root and refuse to leave the root.
+
+    Defence in depth: even if an id slipped past sanitisation, a resolved path
+    outside plugin_root (or plugin_root itself) must never be deleted or read.
+    """
+    root = plugin_root.resolve()
+    folder = (root / safe_id).resolve()
+    if folder == root or root not in folder.parents:
+        raise ValueError("插件路径越界")
+    return folder
+
+
 def get_plugin_detail(plugin_root: Path, plugin_id: str) -> dict[str, Any] | None:
-    manifest = plugin_root / plugin_id / "plugin.json"
+    try:
+        safe_id = _safe_plugin_id(plugin_id)
+    except ValueError:
+        return None
+    folder = _contained_folder(plugin_root, safe_id)
+    manifest = folder / "plugin.json"
     if not manifest.is_file():
         return None
     return _load_plugin(manifest).detail()
@@ -421,16 +439,20 @@ def save_plugin_manifest(plugin_root: Path, payload: dict[str, Any], *, original
     if plugin.error:
         # A hook error is non-fatal; keep the plugin but surface the message.
         pass
-    # Rename old folder if the id changed.
+    # Rename old folder if the id changed.  original_id comes straight from the
+    # URL, so it must be sanitised and confined to plugin_root before any delete.
     if original_id and original_id != plugin_id:
-        old_folder = plugin_root / original_id
-        if old_folder.is_dir() and old_folder != folder:
+        try:
+            old_folder = _contained_folder(plugin_root, _safe_plugin_id(original_id))
+        except ValueError:
+            old_folder = None
+        if old_folder is not None and old_folder.is_dir() and old_folder != folder:
             shutil.rmtree(old_folder)
     return plugin.detail()
 
 
 def delete_plugin(plugin_root: Path, plugin_id: str) -> bool:
-    folder = plugin_root / _safe_plugin_id(plugin_id)
+    folder = _contained_folder(plugin_root, _safe_plugin_id(plugin_id))
     if not folder.is_dir():
         return False
     shutil.rmtree(folder)

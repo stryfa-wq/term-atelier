@@ -641,7 +641,11 @@ def create_app(data_dir: Path | None = None, plugin_root: Path | None = None) ->
 
     @app.delete("/api/plugins/{plugin_id}")
     def remove_plugin(plugin_id: str) -> dict[str, Any]:
-        if not _plugins.delete_plugin(state.plugin_root, plugin_id):
+        try:
+            deleted = _plugins.delete_plugin(state.plugin_root, plugin_id)
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        if not deleted:
             raise HTTPException(404, "插件不存在")
         enabled = set(state.plugin_manager().enabled_ids())
         enabled.discard(plugin_id)

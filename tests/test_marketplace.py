@@ -144,3 +144,20 @@ def test_created_plugin_is_used_in_translation(client: TestClient):
     ).json()
     assert "custom-fr" in result["used_plugins"]
     assert "Use formal French." in result["prompt_system"]
+
+
+def test_plugin_rename_cannot_escape_plugin_root(client: TestClient, tmp_path: Path):
+    """Regression: the URL-supplied original id was passed to rmtree unsanitised,
+    so PUT /api/plugins/..%2e deleted the whole data directory."""
+    data_dir = tmp_path / "data"
+    data_dir.mkdir(parents=True, exist_ok=True)
+    sentinel = data_dir / "sentinel.txt"
+    sentinel.write_text("keep me", encoding="utf-8")
+
+    for unsafe in ("..%2e", "....", ".hidden", "%2e%2e"):
+        response = client.put(f"/api/plugins/{unsafe}", json={"id": "evil", "name": "evil"})
+        assert response.status_code in (200, 400, 404), response.text
+
+    assert sentinel.exists(), "plugin rename deleted files outside the plugin root"
+    # Whatever was created must live inside the plugin root, never its parent.
+    assert not (tmp_path / "evil").exists()
