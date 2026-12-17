@@ -832,7 +832,8 @@
 
   // ------------------------------------------------------------------ chrome
   const VIEW_META = {
-    translate: { eyebrow: 'WORKBENCH', title: '翻译', sub: '一个窗口完成全部工作：后台智能体逐步检索记忆、规划、起草、深度校订并守卫复核，思考过程与最终译文都在下方展开。' },
+    translate: { eyebrow: 'QUICK', title: '即时翻译', sub: '就地翻译一段文本：智能体逐步检索记忆、规划、起草、深度校订并守卫复核，思考过程与最终译文都在下方展开。整篇文档请去「工作台」。' },
+    docs: { eyebrow: 'DOCS', title: '工作台', sub: '文档翻译：上传或粘贴 txt/md，切成段落逐段实时翻译——每段都走与即时翻译相同的术语、纠错记忆、全局规则、人设与守卫；完成后拼装全文可复制或下载。docx/pdf 按规划二期。' },
     learn: { eyebrow: 'STUDY', title: '学习', sub: '把技术文档或群聊片段交给工坊抽取候选术语与纠错。候选先进入待审核队列，人工确认后才会用于翻译。' },
     terms: { eyebrow: 'GLOSSARY', title: '术语表', sub: '按产品、版本与项目隔离；通用（*）条目对所有范围生效。只有“已启用”的术语会进入翻译提示词。' },
     corrections: { eyebrow: 'MEMORY', title: '纠错记忆', sub: '记录“不要这样译，要那样译”。已启用的条目会在翻译时注入提示词，并在译文里被 reject-guard 复核。' },
@@ -1185,8 +1186,133 @@
   }
 
   // ------------------------------------------------------------------ router
+  // ================================================================== docs 工作台
+  // 切分：按空行分段合并到 ~1200 字/段；单段超长按行再切；保持原文顺序与结构。
+  function splitDoc(text, max = 1200) {
+    const paras = String(text).replace(/\r\n/g, '\n').split(/\n{2,}/);
+    const out = [];
+    let buf = '';
+    const push = (s) => { const v = s.trim(); if (v) out.push(v); };
+    for (const raw of paras) {
+      const p = raw.trimEnd();
+      if (!p) continue;
+      if (buf && (buf + '\n\n' + p).length > max) { push(buf); buf = p; }
+      else buf = buf ? `${buf}\n\n${p}` : p;
+      while (buf.length > max * 1.6) {
+        const cut = buf.lastIndexOf('\n', max);
+        if (cut <= 0) { push(buf.slice(0, max)); buf = buf.slice(max); }
+        else { push(buf.slice(0, cut)); buf = buf.slice(cut + 1); }
+      }
+    }
+    push(buf);
+    return out;
+  }
+
+  async function renderDocs() {
+    const t = state.translate;
+    let chunks = [];
+    let running = false;
+    const status = el('p', { class: 'small muted', style: 'margin:0' }, '上传或粘贴文档后开始；每段都走即时翻译同一套术语 / 纠错记忆 / 全局规则 / 人设。');
+    const fileInput = el('input', {
+      class: 'input', type: 'file', accept: '.txt,.md,.markdown,text/plain,text/markdown', style: 'padding:4px 8px',
+      onchange: () => {
+        const f = fileInput.files && fileInput.files[0];
+        if (!f) return;
+        fileInput.dataset.name = f.name.replace(/\.[^.]+$/, '');
+        const reader = new FileReader();
+        reader.onload = () => { paste.value = String(reader.result || ''); refresh(); };
+        reader.readAsText(f);
+      },
+    });
+    const paste = el('textarea', { class: 'input', rows: 10, style: 'font-size:13px;line-height:1.6', placeholder: '或直接粘贴全文（Markdown / 纯文本）…' });
+    paste.addEventListener('input', refresh);
+    const runBtn = el('button', { class: 'btn primary', disabled: true }, '开始翻译');
+    const progress = el('ul', { class: 'digest-feed' });
+    const outText = el('div', { style: 'white-space:pre-wrap;line-height:1.7;font-size:14px' });
+    const outWrap = el('div', { class: 'card', hidden: true },
+      el('p', { class: 'small muted', style: 'margin:0 0 8px' }, '译文全文（按段序拼装）：'),
+      outText,
+      el('div', { class: 'row', style: 'margin-top:10px;gap:8px' },
+        el('button', { class: 'btn', onclick: () => { navigator.clipboard.writeText(outWrap.dataset.text || '').then(() => toast('已复制全文')); } }, '复制全文'),
+        el('button', { class: 'btn', onclick: () => {
+          const blob = new Blob([outWrap.dataset.text || ''], { type: 'text/markdown' });
+          const a = el('a', { href: URL.createObjectURL(blob), download: `${fileInput.dataset.name || 'translated'}.md` });
+          a.click();
+        } }, '下载 .md')));
+    function refresh() {
+      if (running) return;
+      chunks = splitDoc(paste.value);
+      const n = paste.value.trim().length;
+      status.textContent = n
+        ? `已载入 ${n} 字符 → 切成 ${chunks.length} 段（每段都读术语/纠错/规则/人设）`
+        : '上传或粘贴文档后开始。';
+      runBtn.disabled = !n;
+    }
+    async function translateChunk(text) {
+      const started = await api('/api/agent/translate', {
+        method: 'POST',
+        body: {
+          text, source_lang: t.source, target_lang: t.target,
+          brand: state.brand, version: state.version, project: state.project,
+          domain: (t.domain || '').trim() || null, persona_id: t.persona || null,
+          polish: !!t.polish, polish_style: t.polish ? (t.polish_style || null) : null,
+          country: t.country || null, deep: t.deep !== false, max_rounds: 2, show_prompt: false,
+        },
+      });
+      for (;;) {
+        await new Promise((r) => setTimeout(r, 400));
+        const run = await api(`/api/agent/runs/${encodeURIComponent(started.run_id)}`);
+        if (run.status === 'done') return (run.result && run.result.translation) || '';
+        if (run.status === 'error' || run.status === 'failed') throw new Error(run.error || '该段翻译失败');
+      }
+    }
+    runBtn.onclick = async () => {
+      if (running || !chunks.length) return;
+      running = true;
+      runBtn.disabled = true;
+      progress.replaceChildren();
+      outWrap.hidden = false;
+      const out = [];
+      const lis = chunks.map((c, i) => {
+        const li = el('li', {},
+          el('span', { class: 'digest-src' }, `第 ${i + 1}/${chunks.length} 段`),
+          el('span', { class: 'digest-meta' }, '排队中…'));
+        progress.append(li);
+        return li;
+      });
+      for (let i = 0; i < chunks.length; i += 1) {
+        runBtn.textContent = `翻译中 ${i + 1}/${chunks.length}…`;
+        lis[i].lastElementChild.textContent = '翻译中…';
+        try {
+          out.push(await translateChunk(chunks[i]));
+          lis[i].lastElementChild.textContent = '完成';
+        } catch (error) {
+          lis[i].lastElementChild.textContent = `失败：${error.message}`;
+          out.push(chunks[i]);
+        }
+        outWrap.dataset.text = out.join('\n\n');
+        outText.textContent = outWrap.dataset.text;
+      }
+      runBtn.textContent = '开始翻译';
+      runBtn.disabled = false;
+      running = false;
+      status.textContent = `完成：共 ${chunks.length} 段已翻译并拼装全文；每段照常进「历史对话」，可继续记纠错。`;
+    };
+    activeActions().replaceChildren(runBtn);
+    activeView().replaceChildren(
+      el('div', { class: 'card stack' },
+        el('div', { class: 'row', style: 'align-items:flex-end;gap:10px;flex-wrap:wrap' },
+          el('label', { class: 'field', style: 'flex:1 1 320px' }, el('span', { class: 'lbl' }, '上传文档（txt / md；docx、pdf 即将支持）'), fileInput),
+          el('p', { class: 'small muted', style: 'margin:0;flex:1 1 260px' }, '当前翻译设置全部生效：语言对、产品范围、领域、人设、润色原文、深度校订——与即时翻译共用。')),
+        el('label', { class: 'field' }, el('span', { class: 'lbl' }, '文档全文'), paste),
+        status,
+        el('details', { class: 'digest-archived' }, el('summary', {}, '翻译进度'), progress)),
+      outWrap);
+  }
+
   const routes = {
     translate: renderTranslate,
+    docs: renderDocs,
     learn: renderLearn,
     terms: renderTerms,
     corrections: renderCorrections,
