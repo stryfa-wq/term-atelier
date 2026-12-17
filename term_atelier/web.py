@@ -791,7 +791,8 @@ def create_app(data_dir: Path | None = None, plugin_root: Path | None = None) ->
 
     @app.get("/")
     def index() -> FileResponse:
-        return FileResponse(STATIC_DIR / "index.html")
+        # no-cache：入口必须每次回源校验，否则浏览器用旧 index.html，?v= 版本号形同虚设
+        return FileResponse(STATIC_DIR / "index.html", headers={"Cache-Control": "no-cache"})
 
     return app
 

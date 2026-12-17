@@ -597,6 +597,7 @@
       el('span', { class: 'theme-dots', style: 'margin-right:6px' }, ...[pt.bg, pt.card, pt.pri].map((cc) => el('i', { style: `background:${cc}` }))),
       pt.name)));
     openModal({
+      size: 'mid',
       title: '自定义主题',
       body: el('div', { class: 'stack' },
         el('div', { class: 'row' },
@@ -1080,6 +1081,7 @@
   function openHistoryEditModal(entry) {
     const area = el('textarea', { class: 'input', rows: 5 }, entry.final_text);
     openModal({
+      size: 'mid',
       size: 'wide',
       title: '修改译文（自动记为纠错记忆）',
       body: el('div', { class: 'stack' },
@@ -1817,6 +1819,7 @@
       el('p', { class: 'small muted', style: 'margin:0' }, `将写入 ${scopeText(state.brand, state.version, state.project)} · ${t.source}→${t.target}，默认进入待审核队列。`)
     );
     openModal({
+      size: 'mid',
       title: '教它一个纠错',
       body: form,
       actions: [{
@@ -2232,6 +2235,7 @@
   function openTermModal(item = null) {
     const { form, fields } = termForm(item);
     openModal({
+      size: 'mid',
       title: item ? '编辑术语' : '新增术语',
       body: form,
       actions: [{
@@ -2347,13 +2351,13 @@
     const scope = scopeFields(item);
     const fields = {
       scopeSel: scope.scopeSel, brand: scope.brand, version: scope.version, project: scope.project,
-      source_span: el('textarea', { class: 'input', rows: 3, style: 'min-height:64px', value: preset.source_span ?? item?.source_span ?? '' }),
-      accepted: el('textarea', { class: 'input', rows: 3, style: 'min-height:64px', value: item?.accepted || '' }),
-      rejected: el('textarea', { class: 'input', rows: 2, style: 'min-height:44px', value: (item?.rejected || []).join('；'), placeholder: '多个用分号分隔' }),
+      source_span: el('textarea', { class: 'input', rows: 4, style: 'min-height:96px', value: preset.source_span ?? item?.source_span ?? '' }),
+      accepted: el('textarea', { class: 'input', rows: 4, style: 'min-height:96px', value: item?.accepted || '' }),
+      rejected: el('textarea', { class: 'input', rows: 3, style: 'min-height:64px', value: (item?.rejected || []).join('；'), placeholder: '多个用分号分隔' }),
       source_lang: el('select', { class: 'input' }, langOptions(item?.source_lang || 'zh')),
       target_lang: el('select', { class: 'input' }, langOptions(item?.target_lang || 'en')),
       domain: el('input', { class: 'input', value: item?.domain || '', placeholder: '可选' }),
-      note: el('textarea', { class: 'input', rows: 2, style: 'min-height:44px', value: item?.note || '', placeholder: '为什么这样译' }),
+      note: el('textarea', { class: 'input', rows: 3, style: 'min-height:64px', value: item?.note || '', placeholder: '为什么这样译' }),
       status: el('select', { class: 'input' },
         Object.entries(CORR_LABEL).map(([key, label]) => el('option', { value: key, selected: (preset.status ?? item?.status ?? 'approved') === key }, label))),
     };
@@ -2634,6 +2638,7 @@
   function openPersonaModal(item = null) {
     const { form, fields } = personaForm(item);
     openModal({
+      size: 'mid',
       size: 'wide',
       title: item ? '编辑人设' : '新建人设',
       body: form,
@@ -2765,6 +2770,7 @@
       placeholder: '场景要求建议用英文写，例如：This is an SMS reply: one short sentence, answer first, no greeting; keep numbers and codes exact.',
     }, style?.instruction || '');
     openModal({
+      size: 'mid',
       title: isNew ? '新建润色场景' : `编辑场景 · ${style?.label || style?.key}`,
       body: el('div', { class: 'stack' },
         el('div', { class: 'row' },
@@ -3092,6 +3098,7 @@
       el('p', { class: 'small muted', style: 'margin:0' }, '保存后立即生效，不需要重启。'),
     );
     openModal({
+      size: 'mid',
       size: 'wide',
       title: isNew ? '新建插件' : `编辑插件 · ${d.name}`,
       body,
@@ -3264,6 +3271,7 @@
       el('p', { class: 'small muted', style: 'margin:0' }, '填了「专用语言对/业务域」后，这个小模型只接匹配的请求，其他请求仍走当前模型或自动路由。保存后可在翻译页顶部切换。')
     );
     openModal({
+      size: 'mid',
       title: isNew ? '添加模型' : `编辑模型 · ${m.name || m.model}`,
       body,
       actions: [{

@@ -601,6 +601,8 @@ details.prompt pre { margin: 0; padding: 0 14px 14px; font-family: var(--mono); 
 /* 表单类弹窗：比默认宽一档，长文本看得开 */
 .modal.mid { max-width: min(920px, 94vw); }
 .modal .input, .modal textarea.input, .modal select.input { font-size: 12px; }
+/* 长文本编辑跟主编辑器同观感：14px、行高 1.6，短控件保持 12px 统一规格 */
+.modal textarea.input { font-size: 14px; line-height: 1.6; }
 .modal.wide .modal-card { max-height: 94vh; }
 .modal.wide .modal-body { min-height: 62vh; }
 .modal::backdrop { background: color-mix(in srgb, var(--ink) 42%, transparent); backdrop-filter: blur(2px); }
