@@ -1,0 +1,338 @@
+"""Pydantic data structures.  All are self-designed for this project."""
+
+from __future__ import annotations
+
+from datetime import datetime, timezone
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+Status = Literal["candidate", "approved", "retired"]
+Register = Literal["formal", "casual", "technical"]
+GuardStatus = Literal["clean", "rewritten", "degraded"]
+DocumentKind = Literal["doc", "chat", "other"]
+
+
+def now_iso() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+class _Base(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+
+class TermEntry(_Base):
+    id: str = ""
+    brand: str = Field(min_length=1)
+    version: str = Field(min_length=1)
+    source_lang: str = Field(min_length=2)
+    target_lang: str = Field(min_length=2)
+    domain: str | None = None
+    source_term: str = Field(min_length=1)
+    target_term: str = Field(min_length=1)
+    aliases: list[str] = Field(default_factory=list)
+    source_ref: str | None = None
+    note: str | None = None
+    status: Status = "candidate"
+    origin: str = "manual"
+    created_at: str = ""
+    updated_at: str = ""
+
+
+class Correction(_Base):
+    id: str = ""
+    brand: str = Field(min_length=1)
+    version: str = Field(min_length=1)
+    source_lang: str = Field(min_length=2)
+    target_lang: str = Field(min_length=2)
+    domain: str | None = None
+    source_span: str = Field(min_length=1)
+    accepted: str = Field(min_length=1)
+    rejected: list[str] = Field(default_factory=list)
+    source_ref: str | None = None
+    note: str | None = None
+    status: Status = "candidate"
+    origin: str = "manual"
+    created_at: str = ""
+    updated_at: str = ""
+
+
+class StyleExample(_Base):
+    source: str
+    target: str
+
+
+class Persona(_Base):
+    id: str = ""
+    brand: str = "*"
+    version: str = "*"
+    name: str = Field(min_length=1)
+    lang_pair: str = "*"
+    tone: Register = "formal"
+    system_prompt: str = Field(min_length=1)
+    examples: list[StyleExample] = Field(default_factory=list)
+    origin: str = "manual"
+    readonly: bool = False
+    created_at: str = ""
+    updated_at: str = ""
+
+
+class Document(_Base):
+    id: str = ""
+    brand: str = Field(min_length=1)
+    version: str = Field(min_length=1)
+    title: str = Field(min_length=1)
+    kind: DocumentKind = "doc"
+    source_lang: str = Field(min_length=2)
+    target_lang: str = Field(min_length=2)
+    content: str = ""
+    learned_at: str = ""
+    created_at: str = ""
+
+
+class TranslationRequest(_Base):
+    text: str = Field(min_length=1)
+    source_lang: str = Field(default="zh", min_length=2)
+    target_lang: str = Field(default="en", min_length=2)
+    brand: str = Field(min_length=1)
+    version: str = Field(min_length=1)
+    domain: str | None = None
+    persona_id: str | None = None
+    show_prompt: bool = False
+
+
+class TranslationResult(_Base):
+    translation: str
+    source_lang: str
+    target_lang: str
+    brand: str
+    version: str
+    memory_hits: list[Correction] = Field(default_factory=list)
+    term_hits: list[TermEntry] = Field(default_factory=list)
+    persona: Persona | None = None
+    guard_status: GuardStatus = "clean"
+    guard_notes: list[str] = Field(default_factory=list)
+    backend: str = ""
+    model: str = ""
+    prompt_system: str | None = None
+    used_plugins: list[str] = Field(default_factory=list)
+    history_id: str | None = None
+
+
+AgentStepKind = Literal[
+    "retrieve", "plan", "draft", "review", "guards", "final", "error", "info"
+]
+AgentRunStatus = Literal["queued", "running", "done", "error"]
+
+
+class AgentStep(BaseModel):
+    """One visible step of the agent's trajectory shown in the single window."""
+
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    kind: AgentStepKind
+    title: str
+    detail: str = ""
+    elapsed_ms: int = 0
+    at: str = Field(default_factory=now_iso)
+
+
+class AgentTranslateRequest(TranslationRequest):
+    """Translate through the visible multi-step agent loop."""
+
+    deep: bool = True
+    max_rounds: int = Field(default=2, ge=1, le=4)
+
+
+class AgentRun(BaseModel):
+    id: str
+    status: AgentRunStatus = "queued"
+    request: AgentTranslateRequest | None = None
+    steps: list[AgentStep] = Field(default_factory=list)
+    result: TranslationResult | None = None
+    error: str | None = None
+    created_at: str = Field(default_factory=now_iso)
+    updated_at: str = Field(default_factory=now_iso)
+
+
+class HistoryEntry(_Base):
+    """One recorded translation conversation (history + persona distillation)."""
+
+    id: str = ""
+    brand: str = Field(min_length=1)
+    version: str = Field(min_length=1)
+    source_lang: str = Field(min_length=2)
+    target_lang: str = Field(min_length=2)
+    domain: str | None = None
+    source_text: str = Field(min_length=1)
+    draft_text: str = ""
+    final_text: str = Field(min_length=1)
+    persona_id: str | None = None
+    model: str = ""
+    run_id: str | None = None
+    edited: bool = False
+    guard_status: GuardStatus = "clean"
+    created_at: str = ""
+
+
+class HistoryEditInput(_Base):
+    """User-corrected final text for a history entry (becomes a correction)."""
+
+    final_text: str = Field(min_length=1)
+
+
+class PersonaDistillRequest(_Base):
+    """Distill an editable persona from recorded translation history."""
+
+    brand: str = Field(min_length=1)
+    version: str = Field(min_length=1)
+    source_lang: str = Field(default="zh", min_length=2)
+    target_lang: str = Field(default="en", min_length=2)
+    limit: int = Field(default=30, ge=5, le=100)
+    name: str | None = None
+
+
+class LearnRequest(_Base):
+    content: str = Field(min_length=1)
+    brand: str = Field(min_length=1)
+    version: str = Field(min_length=1)
+    title: str = Field(min_length=1)
+    kind: DocumentKind = "doc"
+    source_lang: str = Field(default="zh", min_length=2)
+    target_lang: str = Field(default="en", min_length=2)
+    domain: str | None = None
+
+
+class LearningReport(_Base):
+    document_id: str = ""
+    title: str = ""
+    terms_added: list[TermEntry] = Field(default_factory=list)
+    corrections_added: list[Correction] = Field(default_factory=list)
+    duplicates: list[str] = Field(default_factory=list)
+    conflicts: list[str] = Field(default_factory=list)
+    notes: list[str] = Field(default_factory=list)
+    used_llm: bool = False
+
+
+class PersonaInput(_Base):
+    id: str | None = None
+    brand: str = "*"
+    version: str = "*"
+    name: str = Field(min_length=1)
+    lang_pair: str = "*"
+    tone: Register = "formal"
+    system_prompt: str = Field(min_length=1)
+    examples: list[StyleExample] = Field(default_factory=list)
+
+
+class QualitySettings(_Base):
+    min_ratio: float = Field(default=0.15, ge=0)
+    max_ratio: float = Field(default=5.0, gt=0)
+
+
+BackendMode = Literal["mock", "openai", "auto"]
+EndpointRole = Literal["auto", "local", "cloud"]
+
+
+class BackendSettings(_Base):
+    """The primary endpoint.
+
+    ``backend="auto"`` probes known local OpenAI-compatible endpoints first;
+    if one is reachable it is used, otherwise the cloud endpoint is used.
+    """
+
+    backend: BackendMode = "mock"
+    base_url: str = "http://localhost:11434/v1"
+    api_key: str = ""
+    model: str = "qwen2.5:14b"
+    temperature: float = 0.2
+    timeout: float = 120.0
+    max_tokens: int | None = None
+    role: EndpointRole = "auto"
+
+    # Cloud fallback used by auto mode and by the review stage in split mode.
+    cloud_base_url: str = "https://api.deepseek.com/v1"
+    cloud_api_key: str = ""
+    cloud_model: str = "deepseek-chat"
+
+    @field_validator("base_url", "cloud_base_url")
+    @classmethod
+    def _strip_slash(cls, value: str) -> str:
+        return value.rstrip("/")
+
+
+class RoutingSettings(_Base):
+    """How the agent loop picks a backend for each stage."""
+
+    mode: Literal["auto", "local", "cloud"] = "auto"
+    draft_local: bool = True       # first draft uses the local endpoint
+    review_cloud: bool = True      # deep review uses the cloud endpoint
+    failover: bool = True          # fall back to the other endpoint on failure
+    local_candidates: list[str] = Field(
+        default_factory=lambda: [
+            "http://localhost:11434/v1",   # Ollama
+            "http://localhost:8080/v1",    # llama.cpp server
+            "http://localhost:8082/v1",    # llama.cpp / OpenAI-compatible on 8082
+            "http://localhost:8081/v1",    # llama.cpp variant
+            "http://localhost:8000/v1",    # vLLM
+            "http://localhost:1234/v1",    # LM Studio
+        ]
+    )
+    probe_timeout: float = 1.5
+
+
+class ModelProfile(_Base):
+    """A named model endpoint the user can add, edit and switch between."""
+
+    id: str = ""
+    name: str = ""
+    base_url: str = Field(min_length=1)
+    api_key: str = ""
+    model: str = Field(min_length=1)
+    kind: Literal["local", "cloud"] = "local"
+    temperature: float = 0.2
+    timeout: float = 120.0
+    # Optional scope: when set, this model only handles matching requests.
+    # Language patterns accept "zh-en", "*-en", "zh-*"; empty = all.
+    lang_pairs: list[str] = Field(default_factory=list)
+    domains: list[str] = Field(default_factory=list)
+
+    @field_validator("base_url")
+    @classmethod
+    def _strip_slash(cls, value: str) -> str:
+        return value.rstrip("/")
+
+
+# Borrowed idea (MaiBot's per-task model config): each pipeline task can be
+# pinned to its own model with its own timeout / max_tokens.  Keys are fixed:
+# draft (first draft), review (deep review), learn (document extraction),
+# distill (persona distillation).
+TRANSLATION_TASKS = ("draft", "review", "learn", "distill")
+
+
+class TaskModelSettings(_Base):
+    """Per-task model assignment; empty model_id follows the normal routing."""
+
+    model_id: str = ""
+    timeout: float | None = None
+    max_tokens: int | None = None
+
+
+class FileSettings(_Base):
+    """Upload / parse size limits, configurable like MaiBot's [files] section."""
+
+    max_upload_mib: float = 8.0
+    max_text_mib: float = 8.0
+
+
+class AppConfig(_Base):
+    backend: BackendSettings = Field(default_factory=BackendSettings)
+    default_brand: str = "kingdee_cloud_star"
+    default_version: str = "v8"
+    quality: QualitySettings = Field(default_factory=QualitySettings)
+    routing: RoutingSettings = Field(default_factory=RoutingSettings)
+    models: list[ModelProfile] = Field(default_factory=list)
+    active_model: str = ""
+    task_models: dict[str, TaskModelSettings] = Field(default_factory=dict)
+    files: FileSettings = Field(default_factory=FileSettings)
+    enabled_plugins: list[str] | None = None

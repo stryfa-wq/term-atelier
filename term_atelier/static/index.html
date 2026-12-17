@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>术语工坊 · Term Atelier</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%274%27 fill=%27%231f5c55%27/%3E%3Ctext x=%2716%27 y=%2723%27 font-family=%27serif%27 font-size=%2720%27 fill=%27%23f4f1e9%27 text-anchor=%27middle%27%3E%E8%AF%8D%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <div class="app">
+    <aside class="rail">
+      <a class="wordmark" href="#/translate" aria-label="术语工坊 首页">
+        <span class="wordmark-cn">术语工坊</span>
+        <span class="wordmark-en">TERM ATELIER</span>
+        <span class="wordmark-sub">本地翻译工作台</span>
+      </a>
+
+      <div class="scope" aria-label="当前品牌与版本">
+        <label class="scope-label" for="scope-brand">当前工作范围</label>
+        <div class="scope-row">
+          <input id="scope-brand" list="scope-brands" placeholder="品牌" autocomplete="off" spellcheck="false">
+          <span class="scope-dot">·</span>
+          <input id="scope-version" list="scope-versions" placeholder="版本" autocomplete="off" spellcheck="false">
+        </div>
+        <datalist id="scope-brands"></datalist>
+        <datalist id="scope-versions"></datalist>
+        <p class="scope-hint">术语、纠错和人设都按品牌 + 版本隔离；修改后按 Enter 应用。</p>
+      </div>
+
+      <nav class="nav" aria-label="主导航">
+        <a href="#/translate" data-view="translate"><span class="nav-idx">01</span>翻译</a>
+        <a href="#/learn" data-view="learn"><span class="nav-idx">02</span>学习<span class="nav-badge" id="badge-pending" hidden></span></a>
+        <a href="#/terms" data-view="terms"><span class="nav-idx">03</span>术语表</a>
+        <a href="#/corrections" data-view="corrections"><span class="nav-idx">04</span>纠错记忆</a>
+        <a href="#/personas" data-view="personas"><span class="nav-idx">05</span>人设</a>
+        <a href="#/plugins" data-view="plugins"><span class="nav-idx">06</span>插件市场</a>
+        <a href="#/history" data-view="history"><span class="nav-idx">07</span>历史对话</a>
+        <a href="#/settings" data-view="settings"><span class="nav-idx">08</span>设置</a>
+      </nav>
+
+      <div class="rail-foot">
+        <div class="backend-pill" id="backend-pill">
+          <span class="pulse"></span><span id="backend-label">连接中…</span>
+        </div>
+        <p class="rail-note">数据只保存在本机 <code>data/</code> 目录。</p>
+      </div>
+    </aside>
+
+    <main class="stage" id="stage">
+      <header class="page-head">
+        <div>
+          <p class="eyebrow" id="page-eyebrow">WORKBENCH</p>
+          <h1 id="page-title">翻译</h1>
+          <p class="page-sub" id="page-sub"></p>
+        </div>
+        <div class="page-actions" id="page-actions"></div>
+      </header>
+      <div id="view" class="view"></div>
+    </main>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <dialog id="modal" class="modal">
+    <form method="dialog" class="modal-card" id="modal-form">
+      <header class="modal-head">
+        <h2 id="modal-title"></h2>
+        <button type="button" class="icon-btn" id="modal-close" aria-label="关闭">✕</button>
+      </header>
+      <div class="modal-body" id="modal-body"></div>
+      <footer class="modal-foot" id="modal-foot"></footer>
+    </form>
+  </dialog>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

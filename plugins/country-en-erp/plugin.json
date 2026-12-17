@@ -1,0 +1,46 @@
+{
+  "id": "country-en-erp",
+  "name": "英语 ERP 术语包",
+  "version": "0.1.0",
+  "description": "面向英语客户的 ERP 运维术语、错误写法纠正与邮件/群聊表达风格。zh→en 翻译时自动启用。",
+  "countries": ["US", "GB", "AU", "CA", "NZ", "IN", "SG"],
+  "brands": ["*"],
+  "versions": ["*"],
+  "source_langs": ["zh"],
+  "target_langs": ["en"],
+  "prompt": "Write in clear, natural business English suitable for ERP support. Keep sentences concise, use active voice, preserve product names, menu paths and error codes exactly. Avoid machine-translation phrasing such as 'please kindly' and literal renderings of Chinese idioms.",
+  "terms": [
+    {"source_term": "凭证", "target_term": "Voucher", "source_lang": "zh", "target_lang": "en", "domain": "财务", "note": "财务凭证固定译法，不要译成 Certificate 或 Proof。"},
+    {"source_term": "成本中心", "target_term": "Cost Center", "source_lang": "zh", "target_lang": "en", "domain": "财务"},
+    {"source_term": "总账", "target_term": "General Ledger", "source_lang": "zh", "target_lang": "en", "domain": "财务"},
+    {"source_term": "会计科目", "target_term": "Accounting Subject", "source_lang": "zh", "target_lang": "en", "domain": "财务"},
+    {"source_term": "应收单", "target_term": "Receivable", "source_lang": "zh", "target_lang": "en", "domain": "财务"},
+    {"source_term": "应付单", "target_term": "Payable", "source_lang": "zh", "target_lang": "en", "domain": "财务"},
+    {"source_term": "核算维度", "target_term": "Accounting Dimension", "source_lang": "zh", "target_lang": "en", "domain": "财务"},
+    {"source_term": "期间", "target_term": "Period", "source_lang": "zh", "target_lang": "en", "domain": "财务"},
+    {"source_term": "物料清单", "target_term": "Bill of Materials (BOM)", "source_lang": "zh", "target_lang": "en", "domain": "供应链"},
+    {"source_term": "采购订单", "target_term": "Purchase Order", "source_lang": "zh", "target_lang": "en", "domain": "供应链"},
+    {"source_term": "销售订单", "target_term": "Sales Order", "source_lang": "zh", "target_lang": "en", "domain": "供应链"},
+    {"source_term": "即时库存", "target_term": "On-hand Inventory", "source_lang": "zh", "target_lang": "en", "domain": "供应链"},
+    {"source_term": "库存调整", "target_term": "Inventory Adjustment", "source_lang": "zh", "target_lang": "en", "domain": "供应链"},
+    {"source_term": "生产订单", "target_term": "Production Order", "source_lang": "zh", "target_lang": "en", "domain": "制造"},
+    {"source_term": "基础资料", "target_term": "Master Data", "source_lang": "zh", "target_lang": "en", "domain": "平台", "note": "不要译成 Basic Data。"},
+    {"source_term": "反审核", "target_term": "Unapprove", "source_lang": "zh", "target_lang": "en", "domain": "平台", "note": "不要译成 Cancel Approval。"},
+    {"source_term": "审批流", "target_term": "Approval Process", "source_lang": "zh", "target_lang": "en", "domain": "平台"},
+    {"source_term": "工作流", "target_term": "Workflow", "source_lang": "zh", "target_lang": "en", "domain": "平台"},
+    {"source_term": "组织架构", "target_term": "Organization Structure", "source_lang": "zh", "target_lang": "en", "domain": "平台"},
+    {"source_term": "单据", "target_term": "Document", "source_lang": "zh", "target_lang": "en", "domain": "平台"}
+  ],
+  "personas": [
+    {
+      "name": "英语 ERP 支持工程师",
+      "lang_pair": "zh-en",
+      "register": "formal",
+      "system_prompt": "You are a senior ERP support engineer writing to English-speaking customers. Lead with the conclusion, then list the steps to fix the issue. Use clear business English, keep a polite professional tone, and preserve product names, menu paths, error codes, numbers and placeholders exactly. Output only the translation.",
+      "examples": [
+        {"source": "保存凭证失败，请联系系统管理员检查成本中心。", "target": "Save failed for the voucher. Please contact your system administrator and check the cost center."},
+        {"source": "反审核后即可修改单据。", "target": "Unapprove the document before making changes."}
+      ]
+    }
+  ]
+}

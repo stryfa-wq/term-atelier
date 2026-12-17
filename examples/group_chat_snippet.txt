@@ -1,0 +1,10 @@
+# 海外客户群聊片段（脱敏示例）
+
+[09:12] 实施顾问-王：客户那边反审核凭证失败，报“成本中心未启用”。
+[09:13] 实施顾问-王：检查了下，是组织架构里成本中心被停用了。
+[09:14] 支持-李：这个英文回复可以写成 “Unapprove failed: the Cost Center is disabled. Please enable it in the Organization Structure and try again.”
+[09:15] 支持-李：注意“反审核”不要翻译成 Cancel approval，应该翻译成 Unapprove。
+[09:16] 实施顾问-王：凭证也不要翻译成 Certificate，应该翻译成 Voucher。
+[09:20] 客户 Kevin：Thanks, the voucher now posts correctly after enabling the cost center.
+[09:22] 支持-李：另外“基础资料”叫做 Master Data，不要叫 Basic Data。
+[09:30] 实施顾问-王：物料清单（Bill of Materials）里的辅助属性也需要在英文文档里统一。

@@ -1,0 +1,142 @@
+"""Prompt assembly: persona + task + terms + corrections + plugin addenda."""
+
+from __future__ import annotations
+
+from .models import Correction, Persona, StyleExample, TermEntry
+
+LANG_NAMES = {
+    "zh": "Chinese",
+    "en": "English",
+    "de": "German",
+    "fr": "French",
+    "es": "Spanish",
+    "ja": "Japanese",
+    "ko": "Korean",
+    "ru": "Russian",
+    "pt": "Portuguese",
+    "it": "Italian",
+    "ar": "Arabic",
+    "vi": "Vietnamese",
+    "th": "Thai",
+    "id": "Indonesian",
+    "ms": "Malay",
+    "tr": "Turkish",
+    "nl": "Dutch",
+    "pl": "Polish",
+}
+
+REGISTER_HINT = {
+    "formal": "Use a formal, professional register.",
+    "casual": "Use a natural, conversational register suitable for chat or support replies.",
+    "technical": "Use a precise technical documentation register.",
+}
+
+
+def language_name(code: str) -> str:
+    return LANG_NAMES.get(code.lower(), code)
+
+
+def build_system_prompt(
+    *,
+    persona: Persona | None,
+    source_lang: str,
+    target_lang: str,
+    term_hits: list[TermEntry],
+    memory_hits: list[Correction],
+    plugin_addenda: list[tuple[str, str]] | None = None,
+    examples: list[StyleExample] | None = None,
+) -> str:
+    sections: list[str] = []
+    if persona is not None:
+        sections.append(persona.system_prompt.strip())
+        sections.append(REGISTER_HINT.get(persona.tone, ""))
+    else:
+        sections.append(
+            "You are a professional ERP translator. Produce an accurate, natural translation."
+        )
+    sections.append(
+        f"Translate from {language_name(source_lang)} into {language_name(target_lang)}. "
+        "Output only the translation; do not add explanations, notes or quotation marks. "
+        "Preserve formatting, numbering, placeholders, code identifiers, menu paths, error codes and URLs exactly."
+    )
+    if term_hits:
+        lines = ["Use these approved terms exactly when their source form appears:"]
+        for term in term_hits:
+            extras = [f"domain: {term.domain}"] if term.domain else []
+            if term.aliases:
+                extras.append("acceptable variants: " + ", ".join(term.aliases))
+            suffix = f" ({'; '.join(extras)})" if extras else ""
+            lines.append(f"- {term.source_term} => {term.target_term}{suffix}")
+        sections.append("\n".join(lines))
+    if memory_hits:
+        lines = ["Apply these reviewed corrections from earlier work:"]
+        for item in memory_hits:
+            rejected = ", ".join(item.rejected)
+            line = f"- When the source contains \"{item.source_span}\", use \"{item.accepted}\""
+            if rejected:
+                line += f"; do not use: {rejected}"
+            if item.note:
+                line += f" ({item.note})"
+            lines.append(line)
+        sections.append("\n".join(lines))
+    for name, addendum in plugin_addenda or []:
+        text = addendum.strip()
+        if text:
+            sections.append(f"[Plugin: {name}]\n{text}")
+    if examples:
+        lines = ["Match the style of these examples:"]
+        for example in examples:
+            lines.append(f"Source: {example.source}\nTranslation: {example.target}")
+        sections.append("\n".join(lines))
+    return "\n\n".join(part for part in sections if part and part.strip())
+
+
+def build_messages(
+    *,
+    text: str,
+    source_lang: str,
+    target_lang: str,
+    persona: Persona | None,
+    term_hits: list[TermEntry],
+    memory_hits: list[Correction],
+    plugin_addenda: list[tuple[str, str]] | None = None,
+) -> list[dict[str, str]]:
+    examples = list(persona.examples) if persona is not None else []
+    system = build_system_prompt(
+        persona=persona,
+        source_lang=source_lang,
+        target_lang=target_lang,
+        term_hits=term_hits,
+        memory_hits=memory_hits,
+        plugin_addenda=plugin_addenda,
+        examples=examples,
+    )
+    return [
+        {"role": "system", "content": system},
+        {"role": "user", "content": text},
+    ]
+
+
+LEARNING_SYSTEM_PROMPT = """You extract terminology and correction candidates from ERP technical documents or team chat.
+Read the text and return ONLY a JSON object with this shape:
+{
+  "terms": [{"source_term": "...", "target_term": "...", "source_lang": "zh", "target_lang": "en", "domain": "optional", "note": "optional"}],
+  "corrections": [{"source_span": "...", "accepted": "...", "rejected": ["..."], "source_lang": "zh", "target_lang": "en", "note": "optional"}]
+}
+Rules:
+- Only include items that are actually supported by the text.
+- Keep source terms in their original language; do not invent translations you cannot justify from the text.
+- For corrections, list alternative translations that appeared and were rejected, if any.
+- If nothing is found, return {"terms": [], "corrections": []}.
+- No markdown fences, no commentary."""
+
+
+def build_learning_messages(content: str, source_lang: str, target_lang: str) -> list[dict[str, str]]:
+    user = (
+        f"Source language: {source_lang}; target language: {target_lang}.\n"
+        f"Extract from this text:\n\n{content}"
+    )
+    return [
+        {"role": "system", "content": LEARNING_SYSTEM_PROMPT},
+        {"role": "user", "content": user},
+    ]

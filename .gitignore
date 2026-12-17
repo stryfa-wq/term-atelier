@@ -1,0 +1,17 @@
+# 运行时数据（SQLite、配置）
+data/
+.uv-cache/
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+*.egg-info/
+dist/
+build/
+
+# 本地环境
+.env
+
+.scratch/

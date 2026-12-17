@@ -1,0 +1,2014 @@
+{
+  "id": "erp-core-en",
+  "name": "ERP 全模块术语包（英文）",
+  "version": "0.2.0",
+  "description": "覆盖财务、供应链、生产制造、计划（MRP/MPS）、报表、研发管理、平台通用的 ERP 核心英文术语，zh→en。共 282 条，适合海外实施与运维日常翻译。",
+  "countries": [],
+  "brands": [
+    "*"
+  ],
+  "versions": [
+    "*"
+  ],
+  "source_langs": [
+    "zh"
+  ],
+  "target_langs": [
+    "en"
+  ],
+  "prompt": "Translate ERP concepts using standard industry English terminology. Keep module names, document numbers, codes, units and dates exactly; prefer concise business English and avoid literal word-for-word renderings.",
+  "terms": [
+    {
+      "source_term": "总账",
+      "target_term": "General Ledger",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "财务"
+    },
+    {
+      "source_term": "明细账",
+      "target_term": "Subsidiary Ledger",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "财务"
+    },
+    {
+      "source_term": "科目余额表",
+      "target_term": "Trial Balance",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "财务"
+    },
+    {
+      "source_term": "凭证",
+      "target_term": "Voucher",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "财务"
+    },
+    {
+      "source_term": "凭证字",
+      "target_term": "Voucher Type",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "财务"
+    },
+    {
+      "source_term": "凭证审核",
+      "target_term": "Voucher Approval",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "财务"
+    },
+    {
+      "source_term": "过账",
+      "target_term": "Posting",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "财务"
+    },
+    {
+      "source_term": "冲销",
+      "target_term": "Reversal",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "财务"
+    },
+    {
+      "source_term": "结转",
+      "target_term": "Carry Forward",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "财务"
+    },
+    {
+      "source_term": "期末结账",
+      "target_term": "Period-end Closing",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "财务"
+    },
+    {
+      "source_term": "会计期间",
+      "target_term": "Accounting Period",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "财务"
+    },
+    {
+      "source_term": "预算",
+      "target_term": "Budget",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "财务"
+    },
+    {
+      "source_term": "预算控制",
+      "target_term": "Budget Control",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "财务"
+    },
+    {
+      "source_term": "资金计划",
+      "target_term": "Cash Plan",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "财务"
+    },
+    {
+      "source_term": "应收款",
+      "target_term": "Accounts Receivable",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "财务"
+    },
+    {
+      "source_term": "应付款",
+      "target_term": "Accounts Payable",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "财务"
+    },
+    {
+      "source_term": "预收款",
+      "target_term": "Advance Receipt",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "财务"
+    },
+    {
+      "source_term": "预付款",
+      "target_term": "Advance Payment",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "财务"
+    },
+    {
+      "source_term": "核销",
+      "target_term": "Write-off",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "财务"
+    },
+    {
+      "source_term": "坏账",
+      "target_term": "Bad Debt",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "财务"
+    },
+    {
+      "source_term": "账龄",
+      "target_term": "Aging",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "财务"
+    },
+    {
+      "source_term": "账龄分析",
+      "target_term": "Aging Analysis",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "财务"
+    },
+    {
+      "source_term": "固定资产",
+      "target_term": "Fixed Asset",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "财务"
+    },
+    {
+      "source_term": "折旧",
+      "target_term": "Depreciation",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "财务"
+    },
+    {
+      "source_term": "成本核算",
+      "target_term": "Cost Accounting",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "财务"
+    },
+    {
+      "source_term": "成本分摊",
+      "target_term": "Cost Allocation",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "财务"
+    },
+    {
+      "source_term": "分摊规则",
+      "target_term": "Allocation Rule",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "财务"
+    },
+    {
+      "source_term": "多币种",
+      "target_term": "Multi-currency",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "财务"
+    },
+    {
+      "source_term": "汇率",
+      "target_term": "Exchange Rate",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "财务"
+    },
+    {
+      "source_term": "本位币",
+      "target_term": "Functional Currency",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "财务"
+    },
+    {
+      "source_term": "合并报表",
+      "target_term": "Consolidated Financial Statements",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "财务"
+    },
+    {
+      "source_term": "增值税",
+      "target_term": "VAT",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "财务"
+    },
+    {
+      "source_term": "进项税",
+      "target_term": "Input VAT",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "财务"
+    },
+    {
+      "source_term": "销项税",
+      "target_term": "Output VAT",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "财务"
+    },
+    {
+      "source_term": "银行对账",
+      "target_term": "Bank Reconciliation",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "财务"
+    },
+    {
+      "source_term": "费用报销",
+      "target_term": "Expense Reimbursement",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "财务"
+    },
+    {
+      "source_term": "付款单",
+      "target_term": "Payment Document",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "财务"
+    },
+    {
+      "source_term": "收款单",
+      "target_term": "Receipt Document",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "财务"
+    },
+    {
+      "source_term": "日记账",
+      "target_term": "Journal",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "财务"
+    },
+    {
+      "source_term": "总账科目",
+      "target_term": "General Ledger Account",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "财务"
+    },
+    {
+      "source_term": "税务发票",
+      "target_term": "Tax Invoice",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "财务"
+    },
+    {
+      "source_term": "应收单",
+      "target_term": "Receivable",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "财务"
+    },
+    {
+      "source_term": "应付单",
+      "target_term": "Payable",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "财务"
+    },
+    {
+      "source_term": "核算维度",
+      "target_term": "Accounting Dimension",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "财务"
+    },
+    {
+      "source_term": "会计科目",
+      "target_term": "Accounting Subject",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "财务"
+    },
+    {
+      "source_term": "成本中心",
+      "target_term": "Cost Center",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "财务"
+    },
+    {
+      "source_term": "税务申报",
+      "target_term": "Tax Return",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "财务"
+    },
+    {
+      "source_term": "结账",
+      "target_term": "Period Close",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "财务"
+    },
+    {
+      "source_term": "采购申请",
+      "target_term": "Purchase Requisition",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "供应链"
+    },
+    {
+      "source_term": "采购订单",
+      "target_term": "Purchase Order",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "供应链"
+    },
+    {
+      "source_term": "采购入库",
+      "target_term": "Purchase Receipt",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "供应链"
+    },
+    {
+      "source_term": "采购退货",
+      "target_term": "Purchase Return",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "供应链"
+    },
+    {
+      "source_term": "采购合同",
+      "target_term": "Purchase Contract",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "供应链"
+    },
+    {
+      "source_term": "供应商",
+      "target_term": "Supplier",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "供应链"
+    },
+    {
+      "source_term": "供应商评估",
+      "target_term": "Supplier Evaluation",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "供应链"
+    },
+    {
+      "source_term": "询价",
+      "target_term": "RFQ",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "供应链"
+    },
+    {
+      "source_term": "比价",
+      "target_term": "Price Comparison",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "供应链"
+    },
+    {
+      "source_term": "到货单",
+      "target_term": "Arrival Note",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "供应链"
+    },
+    {
+      "source_term": "收货",
+      "target_term": "Receiving",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "供应链"
+    },
+    {
+      "source_term": "销售订单",
+      "target_term": "Sales Order",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "供应链"
+    },
+    {
+      "source_term": "销售出库",
+      "target_term": "Sales Delivery",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "供应链"
+    },
+    {
+      "source_term": "销售退货",
+      "target_term": "Sales Return",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "供应链"
+    },
+    {
+      "source_term": "发货单",
+      "target_term": "Delivery Note",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "供应链"
+    },
+    {
+      "source_term": "发货",
+      "target_term": "Shipment",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "供应链"
+    },
+    {
+      "source_term": "客户",
+      "target_term": "Customer",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "供应链"
+    },
+    {
+      "source_term": "信用额度",
+      "target_term": "Credit Limit",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "供应链"
+    },
+    {
+      "source_term": "价格表",
+      "target_term": "Price List",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "供应链"
+    },
+    {
+      "source_term": "折扣",
+      "target_term": "Discount",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "供应链"
+    },
+    {
+      "source_term": "库存",
+      "target_term": "Inventory",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "供应链"
+    },
+    {
+      "source_term": "即时库存",
+      "target_term": "On-hand Inventory",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "供应链"
+    },
+    {
+      "source_term": "库存调整",
+      "target_term": "Inventory Adjustment",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "供应链"
+    },
+    {
+      "source_term": "安全库存",
+      "target_term": "Safety Stock",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "供应链"
+    },
+    {
+      "source_term": "盘点",
+      "target_term": "Stocktaking",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "供应链"
+    },
+    {
+      "source_term": "调拨",
+      "target_term": "Transfer",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "供应链"
+    },
+    {
+      "source_term": "批次",
+      "target_term": "Batch",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "供应链"
+    },
+    {
+      "source_term": "序列号",
+      "target_term": "Serial Number",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "供应链"
+    },
+    {
+      "source_term": "保质期",
+      "target_term": "Shelf Life",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "供应链"
+    },
+    {
+      "source_term": "库位",
+      "target_term": "Bin Location",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "供应链"
+    },
+    {
+      "source_term": "仓库",
+      "target_term": "Warehouse",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "供应链"
+    },
+    {
+      "source_term": "出入库",
+      "target_term": "Inbound/Outbound",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "供应链"
+    },
+    {
+      "source_term": "领料",
+      "target_term": "Material Issue",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "供应链"
+    },
+    {
+      "source_term": "退料",
+      "target_term": "Material Return",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "供应链"
+    },
+    {
+      "source_term": "委外",
+      "target_term": "Subcontracting",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "供应链"
+    },
+    {
+      "source_term": "物流",
+      "target_term": "Logistics",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "供应链"
+    },
+    {
+      "source_term": "运输",
+      "target_term": "Transportation",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "供应链"
+    },
+    {
+      "source_term": "物料",
+      "target_term": "Material",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "供应链"
+    },
+    {
+      "source_term": "物料清单",
+      "target_term": "Bill of Materials (BOM)",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "供应链"
+    },
+    {
+      "source_term": "辅助属性",
+      "target_term": "Auxiliary Attribute",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "供应链"
+    },
+    {
+      "source_term": "多组织",
+      "target_term": "Multi-organization",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "供应链"
+    },
+    {
+      "source_term": "库存组织",
+      "target_term": "Inventory Organization",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "供应链"
+    },
+    {
+      "source_term": "发货通知",
+      "target_term": "Shipment Notice",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "供应链"
+    },
+    {
+      "source_term": "装箱单",
+      "target_term": "Packing List",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "供应链"
+    },
+    {
+      "source_term": "供应商门户",
+      "target_term": "Supplier Portal",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "供应链"
+    },
+    {
+      "source_term": "标准价",
+      "target_term": "Standard Cost",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "供应链"
+    },
+    {
+      "source_term": "移动平均价",
+      "target_term": "Moving Average Cost",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "供应链"
+    },
+    {
+      "source_term": "可用库存",
+      "target_term": "Available Inventory",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "供应链"
+    },
+    {
+      "source_term": "生产订单",
+      "target_term": "Production Order",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "生产制造"
+    },
+    {
+      "source_term": "工单",
+      "target_term": "Work Order",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "生产制造"
+    },
+    {
+      "source_term": "工序",
+      "target_term": "Operation",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "生产制造"
+    },
+    {
+      "source_term": "工艺路线",
+      "target_term": "Routing",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "生产制造"
+    },
+    {
+      "source_term": "工作中心",
+      "target_term": "Work Center",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "生产制造"
+    },
+    {
+      "source_term": "产线",
+      "target_term": "Production Line",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "生产制造"
+    },
+    {
+      "source_term": "产能",
+      "target_term": "Capacity",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "生产制造"
+    },
+    {
+      "source_term": "排产",
+      "target_term": "Production Scheduling",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "生产制造"
+    },
+    {
+      "source_term": "派工",
+      "target_term": "Dispatching",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "生产制造"
+    },
+    {
+      "source_term": "报工",
+      "target_term": "Work Reporting",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "生产制造"
+    },
+    {
+      "source_term": "完工入库",
+      "target_term": "Finished Goods Receipt",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "生产制造"
+    },
+    {
+      "source_term": "在制品",
+      "target_term": "Work in Process (WIP)",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "生产制造"
+    },
+    {
+      "source_term": "废品",
+      "target_term": "Scrap",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "生产制造"
+    },
+    {
+      "source_term": "返工",
+      "target_term": "Rework",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "生产制造"
+    },
+    {
+      "source_term": "质检",
+      "target_term": "Quality Inspection",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "生产制造"
+    },
+    {
+      "source_term": "首检",
+      "target_term": "First Article Inspection",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "生产制造"
+    },
+    {
+      "source_term": "抽检",
+      "target_term": "Sampling Inspection",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "生产制造"
+    },
+    {
+      "source_term": "倒冲",
+      "target_term": "Backflush",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "生产制造"
+    },
+    {
+      "source_term": "标准工时",
+      "target_term": "Standard Labor Hours",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "生产制造"
+    },
+    {
+      "source_term": "实际工时",
+      "target_term": "Actual Labor Hours",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "生产制造"
+    },
+    {
+      "source_term": "替代料",
+      "target_term": "Substitute Material",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "生产制造"
+    },
+    {
+      "source_term": "工程变更",
+      "target_term": "Engineering Change",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "生产制造"
+    },
+    {
+      "source_term": "车间",
+      "target_term": "Shop Floor",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "生产制造"
+    },
+    {
+      "source_term": "设备",
+      "target_term": "Equipment",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "生产制造"
+    },
+    {
+      "source_term": "维护",
+      "target_term": "Maintenance",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "生产制造"
+    },
+    {
+      "source_term": "生产计划",
+      "target_term": "Production Plan",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "生产制造"
+    },
+    {
+      "source_term": "工单结案",
+      "target_term": "Work Order Closure",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "生产制造"
+    },
+    {
+      "source_term": "生产领料",
+      "target_term": "Production Material Issue",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "生产制造"
+    },
+    {
+      "source_term": "生产退料",
+      "target_term": "Production Material Return",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "生产制造"
+    },
+    {
+      "source_term": "成品",
+      "target_term": "Finished Goods",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "生产制造"
+    },
+    {
+      "source_term": "半成品",
+      "target_term": "Semi-finished Goods",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "生产制造"
+    },
+    {
+      "source_term": "生产线平衡",
+      "target_term": "Line Balancing",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "生产制造"
+    },
+    {
+      "source_term": "设备利用率",
+      "target_term": "Equipment Utilization",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "生产制造"
+    },
+    {
+      "source_term": "OEE",
+      "target_term": "OEE",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "生产制造"
+    },
+    {
+      "source_term": "质量追溯",
+      "target_term": "Quality Traceability",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "生产制造"
+    },
+    {
+      "source_term": "批次追溯",
+      "target_term": "Batch Traceability",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "生产制造"
+    },
+    {
+      "source_term": "序列号追溯",
+      "target_term": "Serial Number Traceability",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "生产制造"
+    },
+    {
+      "source_term": "委外订单",
+      "target_term": "Subcontracting Order",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "生产制造"
+    },
+    {
+      "source_term": "BOM 版本",
+      "target_term": "BOM Revision",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "生产制造"
+    },
+    {
+      "source_term": "委外加工",
+      "target_term": "Outsourcing",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "生产制造"
+    },
+    {
+      "source_term": "标准成本",
+      "target_term": "Standard Cost",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "生产制造"
+    },
+    {
+      "source_term": "实际成本",
+      "target_term": "Actual Cost",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "生产制造"
+    },
+    {
+      "source_term": "废品率",
+      "target_term": "Scrap Rate",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "生产制造"
+    },
+    {
+      "source_term": "良品率",
+      "target_term": "First Pass Yield",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "生产制造"
+    },
+    {
+      "source_term": "生产报工",
+      "target_term": "Production Reporting",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "生产制造"
+    },
+    {
+      "source_term": "物料需求",
+      "target_term": "Material Requirement",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "生产制造"
+    },
+    {
+      "source_term": "主生产计划",
+      "target_term": "Master Production Schedule (MPS)",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "计划"
+    },
+    {
+      "source_term": "物料需求计划",
+      "target_term": "Material Requirements Planning (MRP)",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "计划"
+    },
+    {
+      "source_term": "粗能力计划",
+      "target_term": "Rough-cut Capacity Planning (RCCP)",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "计划"
+    },
+    {
+      "source_term": "能力需求计划",
+      "target_term": "Capacity Requirements Planning (CRP)",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "计划"
+    },
+    {
+      "source_term": "需求预测",
+      "target_term": "Demand Forecast",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "计划"
+    },
+    {
+      "source_term": "净需求",
+      "target_term": "Net Requirement",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "计划"
+    },
+    {
+      "source_term": "提前期",
+      "target_term": "Lead Time",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "计划"
+    },
+    {
+      "source_term": "计划订单",
+      "target_term": "Planned Order",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "计划"
+    },
+    {
+      "source_term": "计划员",
+      "target_term": "Planner",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "计划"
+    },
+    {
+      "source_term": "计划周期",
+      "target_term": "Planning Period",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "计划"
+    },
+    {
+      "source_term": "再订货点",
+      "target_term": "Reorder Point",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "计划"
+    },
+    {
+      "source_term": "批量规则",
+      "target_term": "Lot-sizing Rule",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "计划"
+    },
+    {
+      "source_term": "计划冻结期",
+      "target_term": "Planning Time Fence",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "计划"
+    },
+    {
+      "source_term": "齐套分析",
+      "target_term": "Kit Analysis",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "计划"
+    },
+    {
+      "source_term": "高级计划与排程",
+      "target_term": "Advanced Planning and Scheduling (APS)",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "计划"
+    },
+    {
+      "source_term": "产能负荷",
+      "target_term": "Capacity Load",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "计划"
+    },
+    {
+      "source_term": "瓶颈",
+      "target_term": "Bottleneck",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "计划"
+    },
+    {
+      "source_term": "交期",
+      "target_term": "Delivery Date",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "计划"
+    },
+    {
+      "source_term": "订单评审",
+      "target_term": "Order Review",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "计划"
+    },
+    {
+      "source_term": "物料齐套",
+      "target_term": "Material Readiness",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "计划"
+    },
+    {
+      "source_term": "计划变更",
+      "target_term": "Planning Change",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "计划"
+    },
+    {
+      "source_term": "采购提前期",
+      "target_term": "Procurement Lead Time",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "计划"
+    },
+    {
+      "source_term": "生产提前期",
+      "target_term": "Production Lead Time",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "计划"
+    },
+    {
+      "source_term": "销售预测",
+      "target_term": "Sales Forecast",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "计划"
+    },
+    {
+      "source_term": "安全提前期",
+      "target_term": "Safety Lead Time",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "计划"
+    },
+    {
+      "source_term": "需求日期",
+      "target_term": "Demand Date",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "计划"
+    },
+    {
+      "source_term": "供应日期",
+      "target_term": "Supply Date",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "计划"
+    },
+    {
+      "source_term": "可供量",
+      "target_term": "Available to Promise (ATP)",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "计划"
+    },
+    {
+      "source_term": "预计可用库存",
+      "target_term": "Projected Available Balance",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "计划"
+    },
+    {
+      "source_term": "计划展望期",
+      "target_term": "Planning Horizon",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "计划"
+    },
+    {
+      "source_term": "固定计划订单",
+      "target_term": "Firm Planned Order",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "计划"
+    },
+    {
+      "source_term": "计划例外消息",
+      "target_term": "Planning Exception Message",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "计划"
+    },
+    {
+      "source_term": "主生产计划员",
+      "target_term": "Master Scheduler",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "计划"
+    },
+    {
+      "source_term": "报表",
+      "target_term": "Report",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "报表"
+    },
+    {
+      "source_term": "报表模板",
+      "target_term": "Report Template",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "报表"
+    },
+    {
+      "source_term": "数据集",
+      "target_term": "Dataset",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "报表"
+    },
+    {
+      "source_term": "数据源",
+      "target_term": "Data Source",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "报表"
+    },
+    {
+      "source_term": "维度",
+      "target_term": "Dimension",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "报表"
+    },
+    {
+      "source_term": "指标",
+      "target_term": "Metric",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "报表"
+    },
+    {
+      "source_term": "度量",
+      "target_term": "Measure",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "报表"
+    },
+    {
+      "source_term": "仪表盘",
+      "target_term": "Dashboard",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "报表"
+    },
+    {
+      "source_term": "透视表",
+      "target_term": "Pivot Table",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "报表"
+    },
+    {
+      "source_term": "明细表",
+      "target_term": "Detail Report",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "报表"
+    },
+    {
+      "source_term": "汇总表",
+      "target_term": "Summary Report",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "报表"
+    },
+    {
+      "source_term": "图表",
+      "target_term": "Chart",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "报表"
+    },
+    {
+      "source_term": "筛选",
+      "target_term": "Filter",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "报表"
+    },
+    {
+      "source_term": "钻取",
+      "target_term": "Drill-down",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "报表"
+    },
+    {
+      "source_term": "联动",
+      "target_term": "Linkage",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "报表"
+    },
+    {
+      "source_term": "导出",
+      "target_term": "Export",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "报表"
+    },
+    {
+      "source_term": "定时任务",
+      "target_term": "Scheduled Task",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "报表"
+    },
+    {
+      "source_term": "订阅",
+      "target_term": "Subscription",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "报表"
+    },
+    {
+      "source_term": "行权限",
+      "target_term": "Row-Level Permission",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "报表"
+    },
+    {
+      "source_term": "列权限",
+      "target_term": "Column-Level Permission",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "报表"
+    },
+    {
+      "source_term": "管理驾驶舱",
+      "target_term": "Executive Dashboard",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "报表"
+    },
+    {
+      "source_term": "数据快照",
+      "target_term": "Data Snapshot",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "报表"
+    },
+    {
+      "source_term": "多维分析",
+      "target_term": "Multidimensional Analysis",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "报表"
+    },
+    {
+      "source_term": "打印模板",
+      "target_term": "Print Template",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "报表"
+    },
+    {
+      "source_term": "套打",
+      "target_term": "Pre-printed Form",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "报表"
+    },
+    {
+      "source_term": "报表设计器",
+      "target_term": "Report Designer",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "报表"
+    },
+    {
+      "source_term": "数据模型",
+      "target_term": "Data Model",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "报表"
+    },
+    {
+      "source_term": "查询条件",
+      "target_term": "Query Criteria",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "报表"
+    },
+    {
+      "source_term": "分组",
+      "target_term": "Grouping",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "报表"
+    },
+    {
+      "source_term": "排序",
+      "target_term": "Sorting",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "报表"
+    },
+    {
+      "source_term": "小计",
+      "target_term": "Subtotal",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "报表"
+    },
+    {
+      "source_term": "同比",
+      "target_term": "Year-on-Year (YoY)",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "报表"
+    },
+    {
+      "source_term": "环比",
+      "target_term": "Month-on-Month (MoM)",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "报表"
+    },
+    {
+      "source_term": "趋势图",
+      "target_term": "Trend Chart",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "报表"
+    },
+    {
+      "source_term": "饼图",
+      "target_term": "Pie Chart",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "报表"
+    },
+    {
+      "source_term": "柱状图",
+      "target_term": "Bar Chart",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "报表"
+    },
+    {
+      "source_term": "折线图",
+      "target_term": "Line Chart",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "报表"
+    },
+    {
+      "source_term": "报表发布",
+      "target_term": "Report Publishing",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "报表"
+    },
+    {
+      "source_term": "研发项目",
+      "target_term": "R&D Project",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "研发"
+    },
+    {
+      "source_term": "项目立项",
+      "target_term": "Project Initiation",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "研发"
+    },
+    {
+      "source_term": "需求",
+      "target_term": "Requirement",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "研发"
+    },
+    {
+      "source_term": "需求变更",
+      "target_term": "Requirement Change",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "研发"
+    },
+    {
+      "source_term": "方案",
+      "target_term": "Solution",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "研发"
+    },
+    {
+      "source_term": "任务",
+      "target_term": "Task",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "研发"
+    },
+    {
+      "source_term": "里程碑",
+      "target_term": "Milestone",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "研发"
+    },
+    {
+      "source_term": "迭代",
+      "target_term": "Iteration",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "研发"
+    },
+    {
+      "source_term": "缺陷",
+      "target_term": "Defect",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "研发"
+    },
+    {
+      "source_term": "测试用例",
+      "target_term": "Test Case",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "研发"
+    },
+    {
+      "source_term": "版本发布",
+      "target_term": "Release",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "研发"
+    },
+    {
+      "source_term": "变更单",
+      "target_term": "Change Order",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "研发"
+    },
+    {
+      "source_term": "产品数据管理",
+      "target_term": "Product Data Management (PDM)",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "研发"
+    },
+    {
+      "source_term": "图纸",
+      "target_term": "Drawing",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "研发"
+    },
+    {
+      "source_term": "技术文档",
+      "target_term": "Technical Document",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "研发"
+    },
+    {
+      "source_term": "评审",
+      "target_term": "Review",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "研发"
+    },
+    {
+      "source_term": "设计变更",
+      "target_term": "Design Change",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "研发"
+    },
+    {
+      "source_term": "原型",
+      "target_term": "Prototype",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "研发"
+    },
+    {
+      "source_term": "验收",
+      "target_term": "Acceptance",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "研发"
+    },
+    {
+      "source_term": "项目管理",
+      "target_term": "Project Management",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "研发"
+    },
+    {
+      "source_term": "项目计划",
+      "target_term": "Project Plan",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "研发"
+    },
+    {
+      "source_term": "项目风险",
+      "target_term": "Project Risk",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "研发"
+    },
+    {
+      "source_term": "研发工时",
+      "target_term": "R&D Labor Hours",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "研发"
+    },
+    {
+      "source_term": "产品生命周期管理",
+      "target_term": "Product Lifecycle Management (PLM)",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "研发"
+    },
+    {
+      "source_term": "需求文档",
+      "target_term": "Requirements Document",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "研发"
+    },
+    {
+      "source_term": "立项申请",
+      "target_term": "Project Proposal",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "研发"
+    },
+    {
+      "source_term": "阶段评审",
+      "target_term": "Phase Review",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "研发"
+    },
+    {
+      "source_term": "项目成员",
+      "target_term": "Project Member",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "研发"
+    },
+    {
+      "source_term": "工作分解结构",
+      "target_term": "Work Breakdown Structure (WBS)",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "研发"
+    },
+    {
+      "source_term": "交付物",
+      "target_term": "Deliverable",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "研发"
+    },
+    {
+      "source_term": "缺陷跟踪",
+      "target_term": "Defect Tracking",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "研发"
+    },
+    {
+      "source_term": "测试环境",
+      "target_term": "Test Environment",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "研发"
+    },
+    {
+      "source_term": "上线发布",
+      "target_term": "Go-live Release",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "研发"
+    },
+    {
+      "source_term": "版本基线",
+      "target_term": "Version Baseline",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "研发"
+    },
+    {
+      "source_term": "代码评审",
+      "target_term": "Code Review",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "研发"
+    },
+    {
+      "source_term": "接口文档",
+      "target_term": "API Document",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "研发"
+    },
+    {
+      "source_term": "研发预算",
+      "target_term": "R&D Budget",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "研发"
+    },
+    {
+      "source_term": "项目结项",
+      "target_term": "Project Closure",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "研发"
+    },
+    {
+      "source_term": "单据",
+      "target_term": "Document",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "平台"
+    },
+    {
+      "source_term": "单据类型",
+      "target_term": "Document Type",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "平台"
+    },
+    {
+      "source_term": "单据编号",
+      "target_term": "Document Number",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "平台"
+    },
+    {
+      "source_term": "审批流",
+      "target_term": "Approval Process",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "平台"
+    },
+    {
+      "source_term": "工作流",
+      "target_term": "Workflow",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "平台"
+    },
+    {
+      "source_term": "组织架构",
+      "target_term": "Organization Structure",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "平台"
+    },
+    {
+      "source_term": "基础资料",
+      "target_term": "Master Data",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "平台"
+    },
+    {
+      "source_term": "反审核",
+      "target_term": "Unapprove",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "平台"
+    },
+    {
+      "source_term": "用户",
+      "target_term": "User",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "平台"
+    },
+    {
+      "source_term": "角色",
+      "target_term": "Role",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "平台"
+    },
+    {
+      "source_term": "权限",
+      "target_term": "Permission",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "平台"
+    },
+    {
+      "source_term": "菜单",
+      "target_term": "Menu",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "平台"
+    },
+    {
+      "source_term": "字段",
+      "target_term": "Field",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "平台"
+    },
+    {
+      "source_term": "消息",
+      "target_term": "Message",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "平台"
+    },
+    {
+      "source_term": "附件",
+      "target_term": "Attachment",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "平台"
+    },
+    {
+      "source_term": "参数",
+      "target_term": "Parameter",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "平台"
+    },
+    {
+      "source_term": "字典",
+      "target_term": "Dictionary",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "平台"
+    },
+    {
+      "source_term": "多语言",
+      "target_term": "Multilingual",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "平台"
+    },
+    {
+      "source_term": "日志",
+      "target_term": "Log",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "平台"
+    },
+    {
+      "source_term": "接口",
+      "target_term": "Interface",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "平台"
+    },
+    {
+      "source_term": "集成",
+      "target_term": "Integration",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "平台"
+    },
+    {
+      "source_term": "编码规则",
+      "target_term": "Coding Rule",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "平台"
+    },
+    {
+      "source_term": "辅助资料",
+      "target_term": "Auxiliary Data",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "平台"
+    },
+    {
+      "source_term": "操作日志",
+      "target_term": "Operation Log",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "平台"
+    },
+    {
+      "source_term": "登录日志",
+      "target_term": "Login Log",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "平台"
+    },
+    {
+      "source_term": "审核",
+      "target_term": "Approve",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "平台"
+    },
+    {
+      "source_term": "驳回",
+      "target_term": "Reject",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "平台"
+    },
+    {
+      "source_term": "撤回",
+      "target_term": "Withdraw",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "平台"
+    },
+    {
+      "source_term": "待办",
+      "target_term": "To-do",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "平台"
+    },
+    {
+      "source_term": "已办",
+      "target_term": "Done",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "平台"
+    },
+    {
+      "source_term": "单据状态",
+      "target_term": "Document Status",
+      "source_lang": "zh",
+      "target_lang": "en",
+      "domain": "平台"
+    }
+  ],
+  "personas": [
+    {
+      "name": "ERP 全模块顾问",
+      "lang_pair": "zh-en",
+      "register": "technical",
+      "system_prompt": "You are a senior ERP consultant covering finance, supply chain, manufacturing, planning (MRP/MPS), reporting and R&D. Translate precisely with standard ERP terminology; keep product names, codes and formatting intact; output only the translation.",
+      "examples": [
+        {
+          "source": "期末结账前请检查未过账凭证。",
+          "target": "Before period-end closing, check for unposted vouchers."
+        },
+        {
+          "source": "运行 MRP 后确认计划订单与净需求。",
+          "target": "After running MRP, verify the planned orders and net requirements."
+        }
+      ]
+    }
+  ]
+}

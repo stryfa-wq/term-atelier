@@ -1,0 +1,37 @@
+{
+  "id": "country-es-erp",
+  "name": "西班牙语 ERP 术语包",
+  "version": "0.1.0",
+  "description": "面向西班牙及拉美客户的 ERP 术语补充。",
+  "countries": ["ES", "MX", "AR", "CO", "CL", "PE"],
+  "brands": ["*"],
+  "versions": ["*"],
+  "source_langs": ["zh", "en"],
+  "target_langs": ["es"],
+  "prompt": "面向西语客户使用 usted 尊称与中性西语，避免地区性俚语；保留产品名、菜单路径与错误码原文。",
+  "terms": [
+    {"source_term": "成本中心", "target_term": "Centro de costes", "source_lang": "zh", "target_lang": "es", "domain": "财务"},
+    {"source_term": "会计科目", "target_term": "Cuenta contable", "source_lang": "zh", "target_lang": "es", "domain": "财务"},
+    {"source_term": "凭证", "target_term": "Asiento", "source_lang": "zh", "target_lang": "es", "domain": "财务"},
+    {"source_term": "总账", "target_term": "Libro mayor", "source_lang": "zh", "target_lang": "es", "domain": "财务"},
+    {"source_term": "物料清单", "target_term": "Lista de materiales", "source_lang": "zh", "target_lang": "es", "domain": "供应链"},
+    {"source_term": "采购订单", "target_term": "Orden de compra", "source_lang": "zh", "target_lang": "es", "domain": "供应链"},
+    {"source_term": "库存", "target_term": "Inventario", "source_lang": "zh", "target_lang": "es", "domain": "供应链"},
+    {"source_term": "工作流", "target_term": "Flujo de trabajo", "source_lang": "zh", "target_lang": "es", "domain": "平台"},
+    {"source_term": "反审核", "target_term": "Revertir aprobación", "source_lang": "zh", "target_lang": "es", "domain": "平台"},
+    {"source_term": "Cost Center", "target_term": "Centro de costes", "source_lang": "en", "target_lang": "es", "domain": "财务"},
+    {"source_term": "Voucher", "target_term": "Asiento", "source_lang": "en", "target_lang": "es", "domain": "财务"},
+    {"source_term": "Purchase Order", "target_term": "Orden de compra", "source_lang": "en", "target_lang": "es", "domain": "供应链"}
+  ],
+  "personas": [
+    {
+      "name": "西语 ERP 顾问",
+      "lang_pair": "zh-es",
+      "register": "formal",
+      "system_prompt": "Eres un consultor experto en ERP que escribe en español para clientes de España y Latinoamérica. Usa un tono profesional y directo, con tratamiento de usted y español neutro. Conserva los nombres de producto, rutas de menú y códigos de error tal cual, y devuelve solo la traducción.",
+      "examples": [
+        {"source": "请检查成本中心是否已启用。", "target": "Compruebe si el centro de costes está activado."}
+      ]
+    }
+  ]
+}

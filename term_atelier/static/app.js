@@ -1,0 +1,2275 @@
+/* 术语工坊 前端 — 无构建、无框架依赖的原生 ES2020 应用 */
+(() => {
+  'use strict';
+
+  const LANGS = [
+    ['zh', '中文', '中国'],            ['en', 'English', '英国 / 美国 / 澳大利亚'],
+    ['de', 'Deutsch', '德国 / 奥地利 / 瑞士'], ['ja', '日本語', '日本'],
+    ['es', 'Español', '西班牙 / 拉美'], ['fr', 'Français', '法国 / 比利时 / 瑞士'],
+    ['ko', '한국어', '韩国'],          ['ru', 'Русский', '俄罗斯'],
+    ['pt', 'Português', '葡萄牙 / 巴西'], ['it', 'Italiano', '意大利'],
+    ['ar', 'العربية', '阿拉伯地区'],   ['vi', 'Tiếng Việt', '越南'],
+    ['th', 'ไทย', '泰国'],             ['id', 'Bahasa Indonesia', '印度尼西亚'],
+    ['tr', 'Türkçe', '土耳其'],        ['nl', 'Nederlands', '荷兰 / 比利时'],
+  ];
+  const REGISTERS = [['formal', '正式'], ['technical', '技术文档'], ['casual', '口语/客服']];
+  const STATUS_LABEL = { candidate: '待审核', approved: '已启用', retired: '已停用' };
+  const GUARD_LABEL = { clean: '通过', rewritten: '已改写', degraded: '需人工确认' };
+
+  const state = {
+    brand: localStorage.getItem('ta.brand') || 'kingdee_cloud_star',
+    version: localStorage.getItem('ta.version') || 'v8',
+    view: 'translate',
+    overview: null,
+    personas: [],
+    plugins: [],
+    models: [],
+    activeModel: '',
+    modelStatus: null,
+    translate: {
+      source: 'zh', target: 'en', domain: '', persona: '',
+      text: '', result: null, busy: false, deep: true, run: null,
+    },
+    history: { q: '', editedOnly: false, limit: 50, items: [], total: 0 },
+    learn: {
+      content: '', title: '', kind: 'doc', source: 'zh', target: 'en', domain: '',
+      report: null, busy: false, tab: 'terms', examples: [],
+    },
+    terms: { items: [], status: '', q: '', loaded: false },
+    corrections: { items: [], status: '', q: '', loaded: false },
+    settings: null,
+  };
+
+  const $ = (sel, root = document) => root.querySelector(sel);
+  const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
+
+  function el(tag, attrs = {}, ...children) {
+    const node = document.createElement(tag);
+    for (const [key, value] of Object.entries(attrs || {})) {
+      if (value === null || value === undefined || value === false) continue;
+      if (key === 'class') node.className = value;
+      else if (key === 'html') node.innerHTML = value;
+      else if (key.startsWith('on') && typeof value === 'function') node.addEventListener(key.slice(2), value);
+      else if (key === 'value') node.value = value;
+      else if (key === 'checked') node.checked = !!value;
+      else if (key === 'disabled') node.disabled = !!value;
+      else node.setAttribute(key, value === true ? '' : value);
+    }
+    for (const child of children.flat(Infinity)) {
+      if (child === null || child === undefined || child === false) continue;
+      node.append(child instanceof Node ? child : document.createTextNode(String(child)));
+    }
+    return node;
+  }
+
+  function escapeHtml(value) {
+    return String(value ?? '').replace(/[&<>"']/g, (ch) => (
+      { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]
+    ));
+  }
+
+  let toastTimer = null;
+  function toast(message, isError = false) {
+    const node = $('#toast');
+    node.textContent = message;
+    node.classList.toggle('err', isError);
+    node.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { node.hidden = true; }, isError ? 5200 : 2600);
+  }
+
+  async function api(path, options = {}) {
+    const init = { headers: { 'Content-Type': 'application/json' }, ...options };
+    if (init.body && typeof init.body !== 'string') init.body = JSON.stringify(init.body);
+    const response = await fetch(path, init);
+    let payload = null;
+    try { payload = await response.json(); } catch (_) { /* no body */ }
+    if (!response.ok) {
+      let detail = payload && (payload.detail || payload.error);
+      if (Array.isArray(detail)) detail = detail.map((item) => `${item.loc?.join('.')}: ${item.msg}`).join('；');
+      throw new Error(detail || `请求失败（HTTP ${response.status}）`);
+    }
+    return payload;
+  }
+
+  /** Upload a document and get its extracted plain text. */
+  async function uploadDocument(file) {
+    const form = new FormData();
+    form.append('file', file, file.name);
+    const response = await fetch('/api/parse-document', { method: 'POST', body: form });
+    let payload = null;
+    try { payload = await response.json(); } catch (_) { /* no body */ }
+    if (!response.ok) {
+      const detail = payload && (payload.detail || payload.error);
+      throw new Error(detail || `解析失败（HTTP ${response.status}）`);
+    }
+    return payload;
+  }
+
+  function langName(code) {
+    const found = LANGS.find(([key]) => key === code);
+    return found ? found[1] : code;
+  }
+
+  function langOptions(selected, { includeAuto = false } = {}) {
+    const options = LANGS.map(([code, name, region]) =>
+      el('option', { value: code, selected: code === selected },
+        region ? `${name} · ${region}` : name)
+    );
+    return options;
+  }
+
+  // ------------------------------------------------------------------ modal
+  function openModal({ title, body, actions = [], onMount, size }) {
+    const dialog = $('#modal');
+    dialog.classList.toggle('wide', size === 'wide');
+    $('#modal-title').textContent = title;
+    const bodyNode = $('#modal-body');
+    const footNode = $('#modal-foot');
+    bodyNode.replaceChildren();
+    footNode.replaceChildren();
+    if (typeof body === 'string') bodyNode.innerHTML = body;
+    else if (body) bodyNode.append(body);
+    for (const action of actions) {
+      footNode.append(el('button', {
+        type: 'button',
+        class: `btn ${action.class || ''}`,
+        onclick: action.onClick,
+      }, action.label));
+    }
+    footNode.append(el('button', { type: 'button', class: 'btn ghost', onclick: () => dialog.close() }, '取消'));
+    if (onMount) onMount(bodyNode);
+    dialog.showModal();
+  }
+  $('#modal-close').addEventListener('click', () => $('#modal').close());
+
+  // ------------------------------------------------------------------ scope
+  function syncScope() {
+    $('#scope-brand').value = state.brand;
+    $('#scope-version').value = state.version;
+    localStorage.setItem('ta.brand', state.brand);
+    localStorage.setItem('ta.version', state.version);
+  }
+
+  // Scope edits update state immediately but only re-render on Enter. Re-rendering
+  // on blur would replace the element the user just clicked on.
+  function readScope() {
+    const brand = $('#scope-brand').value.trim() || 'kingdee_cloud_star';
+    const version = $('#scope-version').value.trim() || 'v8';
+    state.brand = brand;
+    state.version = version;
+    syncScope();
+    state.terms.loaded = false;
+    state.corrections.loaded = false;
+  }
+  function applyScope() {
+    readScope();
+    renderView();
+    refreshBadges();
+  }
+  ['#scope-brand', '#scope-version'].forEach((selector) => {
+    const node = $(selector);
+    node.addEventListener('input', () => { readScope(); });
+    node.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter') { event.preventDefault(); node.blur(); applyScope(); }
+    });
+  });
+
+  function fillScopeDatalists() {
+    const brands = new Set([state.brand]);
+    const versions = new Set([state.version]);
+    (state.overview?.scopes || []).forEach(({ brand, version }) => {
+      brands.add(brand); versions.add(version);
+    });
+    $('#scope-brands').replaceChildren(...Array.from(brands).map((b) => el('option', { value: b })));
+    $('#scope-versions').replaceChildren(...Array.from(versions).map((v) => el('option', { value: v })));
+  }
+
+  // ------------------------------------------------------------------ chrome
+  const VIEW_META = {
+    translate: { eyebrow: 'WORKBENCH', title: '翻译', sub: '一个窗口完成全部工作：后台智能体逐步检索记忆、规划、起草、深度校订并守卫复核，思考过程与最终译文都在下方展开。' },
+    learn: { eyebrow: 'STUDY', title: '学习', sub: '把技术文档或群聊片段交给工坊抽取候选术语与纠错。候选先进入待审核队列，人工确认后才会用于翻译。' },
+    terms: { eyebrow: 'GLOSSARY', title: '术语表', sub: '按品牌与版本隔离。只有“已启用”的术语会进入翻译提示词。' },
+    corrections: { eyebrow: 'MEMORY', title: '纠错记忆', sub: '记录“不要这样译，要那样译”。已启用的条目会在翻译时注入提示词，并在译文里被 reject-guard 复核。' },
+    personas: { eyebrow: 'VOICE', title: '人设', sub: '人设决定译文之外的“说话方式”：称呼、语气、面向文档还是客户。可新建、复制、编辑。' },
+    history: { eyebrow: 'CONVERSATIONS', title: '历史对话', sub: '每一次翻译都会自动留档：可回看、直接修改译文（旧译文记为被拒绝、新译文记为认可），还能从历史里提炼你们的专属人设。' },
+    plugins: { eyebrow: 'PLUGINS', title: '插件', sub: '每个插件是一个文件夹：术语包、人设、提示词补充，可选 Python 钩子。放进去、刷新即可。' },
+    settings: { eyebrow: 'SETTINGS', title: '设置', sub: '推理后端只认 OpenAI 兼容协议：Ollama、llama.cpp、vLLM 或云端 API，换引擎只改地址和模型名。' },
+  };
+
+  function setChrome(view) {
+    const meta = VIEW_META[view] || VIEW_META.translate;
+    $('#page-eyebrow').textContent = meta.eyebrow;
+    $('#page-title').textContent = meta.title;
+    $('#page-sub').textContent = meta.sub;
+    $$('.nav a').forEach((link) => link.classList.toggle('active', link.dataset.view === view));
+  }
+
+  async function refreshOverview() {
+    try {
+      state.overview = await api('/api/overview');
+      fillScopeDatalists();
+      const backend = state.overview.backend;
+      const pill = $('#backend-pill');
+      pill.classList.remove('live', 'demo', 'error');
+      if (backend.backend === 'mock') {
+        pill.classList.add('demo');
+        $('#backend-label').textContent = '演示模式（离线）';
+      } else {
+        pill.classList.add('live');
+        $('#backend-label').textContent = `已配置 · ${backend.model}`;
+      }
+    } catch (error) {
+      $('#backend-pill').classList.add('error');
+      $('#backend-label').textContent = '无法连接本地服务';
+    }
+    await refreshBadges();
+  }
+
+  async function refreshBadges() {
+    try {
+      const overview = state.overview || await api('/api/overview');
+      const pending = (overview.stats?.terms_pending || 0) + (overview.stats?.corrections_pending || 0);
+      const badge = $('#badge-pending');
+      badge.hidden = pending === 0;
+      badge.textContent = pending;
+    } catch (_) { /* ignore */ }
+  }
+
+  async function refreshPersonas() {
+    state.personas = await api('/api/personas');
+  }
+
+  async function refreshPlugins() {
+    state.plugins = await api('/api/plugins');
+  }
+
+  async function refreshModels() {
+    try {
+      const payload = await api('/api/models');
+      state.models = payload.models || [];
+      state.activeModel = payload.active_model || '';
+      state.modelStatus = payload.status || null;
+    } catch (_) { /* older backend or transient error */ }
+  }
+
+  function pairMatches(pattern, pair) {
+    if (!pattern || pattern === '*' || pattern === pair) return true;
+    const [ps, pt] = String(pattern).split('-');
+    const [s, t] = pair.split('-');
+    return (ps === '*' || ps === s) && (pt === '*' || pt === t);
+  }
+
+  function modelScopeText(m) {
+    const bits = [];
+    if (m.lang_pairs && m.lang_pairs.length) bits.push(m.lang_pairs.join(', '));
+    if (m.domains && m.domains.length) bits.push(m.domains.join(', '));
+    return bits.length ? bits.join(' · ') : '通用';
+  }
+
+  function scopedModelFor(pair, domain) {
+    return state.models.find((m) => {
+      if (!(m.lang_pairs?.length || m.domains?.length)) return false;
+      if (m.lang_pairs?.length && !m.lang_pairs.some((p) => pairMatches(p, pair))) return false;
+      if (m.domains?.length && !(domain && m.domains.some((d) => d === '*' || d === domain))) return false;
+      return true;
+    });
+  }
+
+  function currentModelLabel() {
+    const t = state.translate;
+    const pair = `${t.source}-${t.target}`;
+    const domain = (t.domain || '').trim();
+    const scoped = scopedModelFor(pair, domain);
+    if (scoped) return `专用 · ${scoped.name || scoped.model} · ${scoped.model}`;
+    const active = state.models.find((m) => m.id === state.activeModel);
+    if (active) return `${active.name || active.model} · ${active.model}`;
+    const status = state.modelStatus || {};
+    if (status.active_model) return `${status.active_model.name || status.active_model.model} · ${status.active_model.model}`;
+    if (status.mock) return '演示模式';
+    if (status.local && status.local.reachable) return `自动探测 · ${status.local.model}`;
+    if (status.cloud && status.cloud.configured) return `云端 · ${status.cloud.model}`;
+    return '未配置模型';
+  }
+
+  function refreshModelTag() {
+    const tag = document.querySelector('#current-model-tag');
+    if (tag) tag.textContent = currentModelLabel();
+  }
+
+  // ---------------------------------------------------------------- history
+  async function refreshHistory() {
+    const h = state.history;
+    const params = new URLSearchParams({ limit: String(h.limit), offset: '0' });
+    if (h.q.trim()) params.set('q', h.q.trim());
+    if (h.editedOnly) params.set('edited_only', 'true');
+    try {
+      const data = await api(`/api/history?${params.toString()}`);
+      h.items = data.items || [];
+      h.total = data.total || 0;
+    } catch (error) {
+      h.items = [];
+      h.total = 0;
+      toast(error.message, true);
+    }
+  }
+
+  async function distillPersona(button) {
+    const t = state.translate;
+    const label = button ? button.textContent : '';
+    if (button) { button.disabled = true; button.textContent = '提炼中…（可能要几十秒）'; }
+    try {
+      const res = await api('/api/personas/distill', {
+        method: 'POST',
+        body: {
+          brand: state.brand, version: state.version,
+          source_lang: t.source, target_lang: t.target,
+        },
+      });
+      await refreshPersonas();
+      toast(`已提炼人设「${res.persona.name}」 · ${res.note}`);
+      renderView();
+    } catch (error) {
+      toast(error.message, true);
+    } finally {
+      if (button) { button.disabled = false; button.textContent = label; }
+    }
+  }
+
+  function openHistoryEditModal(entry) {
+    const area = el('textarea', { class: 'input', rows: 5 }, entry.final_text);
+    openModal({
+      size: 'wide',
+      title: '修改译文（自动记为纠错记忆）',
+      body: el('div', { class: 'stack' },
+        el('p', { class: 'small muted', style: 'margin:0' }, `原文：${entry.source_text}`),
+        el('label', { class: 'field' }, el('span', { class: 'lbl' }, '修正后的译文'), area),
+        el('p', { class: 'small muted', style: 'margin:0' },
+          '保存后：旧译文记为“被拒绝”，新译文记为“认可”并立即启用，在后续翻译中注入提示词。'),
+      ),
+      actions: [{
+        label: '保存修改', class: 'primary',
+        onClick: async () => {
+          const value = area.value.trim();
+          if (!value) { toast('译文不能为空', true); return; }
+          try {
+            const res = await api(`/api/history/${entry.id}`, { method: 'PUT', body: { final_text: value } });
+            $('#modal').close();
+            toast(res.correction ? '已保存，并写入纠错记忆（已启用）' : '译文已保存（内容未变化）');
+            await refreshHistory();
+            renderView();
+          } catch (error) { toast(error.message, true); }
+        },
+      }],
+    });
+  }
+
+  async function renderHistory() {
+    await refreshHistory();
+    const h = state.history;
+    $('#page-actions').replaceChildren(
+      el('button', {
+        class: 'btn primary', title: '从历史对话与已启用纠错中提炼一个可编辑人设',
+        onclick: (event) => distillPersona(event.target),
+      }, '从历史提炼人设'),
+      el('button', { class: 'btn', onclick: () => { refreshHistory().then(renderView); } }, '刷新'),
+    );
+    const filter = el('div', { class: 'row', style: 'align-items:flex-end' },
+      el('label', { class: 'field' }, el('span', { class: 'lbl' }, '搜索'),
+        el('input', {
+          class: 'input', placeholder: '原文 / 译文', value: h.q,
+          oninput: (e) => { h.q = e.target.value; },
+          onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); renderView(); } },
+        })),
+      el('label', { class: 'field', style: 'flex:0 0 auto' },
+        el('span', { class: 'lbl' }, '筛选'),
+        el('select', {
+          class: 'input', onchange: (e) => { h.editedOnly = e.target.value === 'edited'; renderView(); },
+        },
+          el('option', { value: '' }, '全部对话'),
+          el('option', { value: 'edited', selected: h.editedOnly }, '只看我修改过的'))),
+      el('div', { class: 'field', style: 'flex:0 0 auto' },
+        el('button', { class: 'btn', onclick: () => { renderView(); } }, '筛选')),
+      el('div', { class: 'field', style: 'flex:0 0 auto;justify-content:flex-end' },
+        el('span', { class: 'small muted' }, `共 ${h.total} 条记录`)),
+    );
+    const table = h.items.length ? el('div', { class: 'table-wrap' }, el('table', { class: 'data' },
+      el('thead', {}, el('tr', {},
+        el('th', {}, '时间'), el('th', {}, '语言对'), el('th', {}, '原文'),
+        el('th', {}, '译文 / 标记'), el('th', {}, '操作'))),
+      el('tbody', {}, h.items.map((entry) => el('tr', {},
+        el('td', { class: 'small muted', style: 'white-space:nowrap' }, (entry.created_at || '').slice(0, 16).replace('T', ' ')),
+        el('td', { class: 'mono small', style: 'white-space:nowrap' }, `${entry.source_lang}→${entry.target_lang}`),
+        el('td', { class: 'cell-source' }, entry.source_text),
+        el('td', { class: 'cell-note' },
+          entry.final_text,
+          el('div', { style: 'margin-top:4px;display:flex;gap:6px;flex-wrap:wrap' },
+            entry.edited ? el('span', { class: 'tag approved' }, '已人工修正') : null,
+            entry.guard_status && entry.guard_status !== 'clean'
+              ? el('span', { class: `tag ${entry.guard_status}` }, `守卫：${GUARD_LABEL[entry.guard_status] || entry.guard_status}`) : null,
+            entry.model ? el('span', { class: 'tag neutral' }, entry.model) : null)),
+        el('td', { class: 'cell-actions', style: 'white-space:nowrap' },
+          el('button', { class: 'btn sm primary', onclick: () => openHistoryEditModal(entry) }, '修改'),
+          el('button', {
+            class: 'btn sm ghost',
+            onclick: () => {
+              state.translate.text = entry.source_text;
+              state.translate.source = entry.source_lang;
+              state.translate.target = entry.target_lang;
+              location.hash = '#/translate';
+              toast('已填入翻译页，可重新运行');
+            },
+          }, '填入'),
+          el('button', {
+            class: 'btn sm ghost',
+            onclick: async () => {
+              if (!window.confirm('删除这条历史记录？')) return;
+              try {
+                await api(`/api/history/${entry.id}`, { method: 'DELETE' });
+                toast('已删除');
+                await refreshHistory();
+                renderView();
+              } catch (error) { toast(error.message, true); }
+            },
+          }, '删除')),
+      )))
+    )) : emptyBlock('还没有翻译记录', '到「翻译」页跑一次，这里就会自动留档每一次原文与译文。');
+    $('#view').replaceChildren(
+      el('section', { class: 'card' }, filter),
+      el('section', { class: 'card card-flush' }, table),
+    );
+  }
+
+  // ------------------------------------------------------------------ router
+  const routes = {
+    translate: renderTranslate,
+    learn: renderLearn,
+    terms: renderTerms,
+    corrections: renderCorrections,
+    personas: renderPersonas,
+    plugins: renderPlugins,
+    history: renderHistory,
+    settings: renderSettings,
+  };
+
+  function currentView() {
+    const hash = location.hash.replace(/^#\/?/, '') || 'translate';
+    return routes[hash] ? hash : 'translate';
+  }
+
+  async function navigate() {
+    state.view = currentView();
+    setChrome(state.view);
+    $('#page-actions').replaceChildren();
+    $('#view').replaceChildren(el('div', { class: 'empty' }, '加载中…'));
+    try {
+      await routes[state.view]();
+    } catch (error) {
+      $('#view').replaceChildren(el('div', { class: 'card' },
+        el('div', { class: 'empty' },
+          el('strong', {}, '这一页没有加载出来'),
+          error.message || String(error),
+          el('div', { style: 'margin-top:12px' },
+            el('button', { class: 'btn', onclick: () => navigate() }, '重试'))
+        )));
+    }
+  }
+
+  function renderView() { navigate(); }
+
+  window.addEventListener('hashchange', navigate);
+  $$('.nav a').forEach((link) => link.addEventListener('click', (event) => {
+    if (link.getAttribute('href') === location.hash) { event.preventDefault(); navigate(); }
+  }));
+
+  // =================================================================== translate
+  const AGENT_STEP_META = {
+    retrieve: { icon: '◈', label: '检索' },
+    plan:     { icon: '◇', label: '规划' },
+    draft:    { icon: '✎', label: '初稿' },
+    review:   { icon: '◎', label: '校订' },
+    guards:   { icon: '✓', label: '守卫' },
+    final:    { icon: '✔', label: '完成' },
+    error:    { icon: '!', label: '失败' },
+    info:     { icon: '·', label: '信息' },
+  };
+
+  async function renderTranslate() {
+    const t = state.translate;
+    const view = $('#view');
+    await refreshModels();
+
+    const sourceSelect = el('select', { onchange: (e) => { t.source = e.target.value; refreshModelTag(); } }, langOptions(t.source));
+    const targetSelect = el('select', { onchange: (e) => { t.target = e.target.value; refreshModelTag(); } }, langOptions(t.target));
+    const personaSelect = el('select', { class: 'input', onchange: (e) => { t.persona = e.target.value; } },
+      el('option', { value: '' }, '自动选择（按品牌/版本/语言对匹配）'),
+      state.personas.map((persona) => el('option', {
+        value: persona.id, selected: persona.id === t.persona,
+      }, `${persona.name} · ${persona.lang_pair === '*' ? '通用' : persona.lang_pair}${persona.origin.startsWith('plugin:') ? ' · 插件' : ''}`))
+    );
+
+    const textArea = el('textarea', {
+      class: 'input agent-input',
+      placeholder: '粘贴 ERP 技术文档、报错信息或客户群聊内容…\n例如：保存凭证时提示"成本中心未启用"，请联系系统管理员。',
+      spellcheck: 'false',
+      oninput: (e) => { t.text = e.target.value; counter.textContent = `${e.target.value.length} 字符`; },
+    }, t.text);
+
+    const counter = el('span', { class: 'small muted' }, `${t.text.length} 字符`);
+    const deepToggle = el('input', { type: 'checkbox', checked: t.deep !== false, onchange: (e) => { t.deep = e.target.checked; } });
+
+    const trajectory = el('div', { class: 'trajectory', id: 'trajectory' });
+    const answer = el('div', { class: 'agent-answer', id: 'agent-answer' });
+    const statusLine = el('div', { class: 'agent-status muted small', id: 'agent-status' },
+      t.result ? '上一次运行已完成。修改原文后可重新运行。' : '输入原文后点「开始智能翻译」，这里会逐步显示思考过程与最终译文。');
+
+    const runBtn = el('button', {
+      id: 'run-agent', class: 'btn primary', disabled: t.busy,
+      onclick: () => startAgentRun(t, textArea, trajectory, answer, statusLine, runBtn),
+    }, t.busy ? '运行中…' : '开始智能翻译');
+
+    const copyBtn = el('button', {
+      id: 'copy-translation', class: 'btn sm ghost', disabled: !t.result,
+      title: '复制译文（Ctrl/Cmd+Shift+C）',
+      onclick: () => copyTranslation(),
+    }, '复制译文');
+    const teachBtn = el('button', {
+      id: 'teach-correction', class: 'btn sm ghost', disabled: !t.result,
+      title: '纠错（Ctrl/Cmd+Shift+T）',
+      onclick: () => openTeachModal(t.text, t.result?.translation || '', t),
+    }, '这译法不对…');
+
+    const windowCard = el('section', { class: 'card agent-window' },
+      el('div', { class: 'card-head' },
+        el('div', {}, el('h2', { class: 'card-title' }, '智能翻译'),
+          el('p', { class: 'card-sub' }, '一个窗口：输入原文，后台逐步检索/规划/起草/校订/守卫，最终译文直接写在下面。')),
+        el('div', { class: 'row row-tight' },
+          el('label', { class: 'inline-toggle' }, deepToggle, '深度思考（多轮自校订）'),
+          el('button', {
+            class: 'btn sm ghost', title: '交换语言', onclick: () => {
+              const tmp = t.source; t.source = t.target; t.target = tmp;
+              t.result = null; renderView();
+            },
+          }, '⇄ 交换语言')
+        )
+      ),
+      el('div', { class: 'agent-topline' },
+        el('span', { class: 'pane-lang' }, '源语言', sourceSelect),
+        el('span', { class: 'muted small' }, '→'),
+        el('span', { class: 'pane-lang' }, '目标语言', targetSelect),
+        el('span', { class: 'spacer' }),
+        el('label', { class: 'model-pick' },
+          el('span', { class: 'small muted' }, '模型'),
+          el('select', {
+            id: 'model-select',
+            onchange: async (e) => {
+              const id = e.target.value;
+              try {
+                if (id) await api(`/api/models/${encodeURIComponent(id)}/activate`, { method: 'POST' });
+                else await api('/api/models/deactivate', { method: 'POST' });
+                await refreshModels();
+                await refreshOverview();
+                renderView();
+                toast(`已切换到：${currentModelLabel()}`);
+              } catch (error) { toast(error.message, true); }
+            },
+          },
+            el('option', { value: '', selected: !state.activeModel }, '自动路由 / 探测'),
+            state.models.map((m) => el('option', { value: m.id, selected: m.id === state.activeModel },
+              `${m.name || m.model} · ${m.model}`))
+          )
+        ),
+        el('span', { class: 'tag neutral', id: 'current-model-tag', title: '当前使用的模型' }, currentModelLabel()),
+        el('span', { class: 'small muted' }, `${state.brand} · ${state.version}`)
+      ),
+      textArea,
+      el('div', { class: 'agent-controls' },
+        counter,
+        el('span', { class: 'shortcut-hint' }, 'Ctrl/Cmd+Enter 翻译'),
+        el('span', { class: 'spacer' }), runBtn,
+      ),
+      statusLine,
+      trajectory,
+      answer,
+      el('div', { class: 'agent-actions' }, copyBtn, teachBtn,
+        el('span', { class: 'spacer' }),
+        el('span', { class: 'small muted' }, t.result ? `模型：${t.result.model || '—'}` : '')
+      )
+    );
+
+    const options = el('section', { class: 'card' },
+      el('div', { class: 'card-head' }, el('div', {}, el('h2', { class: 'card-title' }, '翻译偏好'))),
+      el('div', { class: 'row', style: 'align-items:flex-end' },
+        el('label', { class: 'field' }, el('span', { class: 'lbl' }, '人设'), personaSelect),
+        el('label', { class: 'field' }, el('span', { class: 'lbl' }, '业务域（可选）'),
+          el('input', { class: 'input', placeholder: '如 财务 / 供应链 / 平台', value: t.domain,
+            oninput: (e) => { t.domain = e.target.value; refreshModelTag(); } })
+        )
+      )
+    );
+
+    view.replaceChildren(windowCard, options);
+    if (t.result) renderAgentResultInto(answer, t.result);
+    if (t.run && t.run.steps && t.run.steps.length) renderStepsInto(trajectory, t.run.steps);
+
+    if (!state.overview || state.overview.stats.terms === 0) {
+      view.append(el('div', { class: 'card' },
+        el('p', { class: 'muted mt-0' }, `当前范围 ${state.brand} · ${state.version} 还没有术语。`),
+        el('p', { class: 'muted' }, '先到「学习」导入术语文档，或到「术语表」手工添加几条。')
+      ));
+    }
+  }
+
+  function renderStepsInto(container, steps) {
+    container.replaceChildren();
+    for (const step of steps) {
+      const meta = AGENT_STEP_META[step.kind] || AGENT_STEP_META.info;
+      container.append(el('div', { class: 'traj-step', 'data-kind': step.kind },
+        el('span', { class: 'traj-icon' }, meta.icon),
+        el('div', { class: 'traj-text' },
+          el('div', { class: 'traj-title' }, meta.label, ' · ', step.title),
+          step.detail ? el('div', { class: 'traj-detail' }, step.detail) : null
+        ),
+        el('span', { class: 'traj-time' }, step.elapsed_ms ? `${step.elapsed_ms}ms` : '')
+      ));
+    }
+    container.scrollTop = container.scrollHeight;
+  }
+
+  function renderAgentResultInto(container, result) {
+    container.replaceChildren();
+    const textEl = el('div', { class: 'answer-text' }, result.translation);
+    const answerBox = el('div', {}, textEl);
+    if (result.history_id) {
+      const editBtn = el('button', { class: 'btn sm ghost', style: 'margin-top:6px' }, '修改译文（记为纠错）');
+      editBtn.onclick = () => {
+        const area = el('textarea', { class: 'input', rows: 4 }, result.translation);
+        const save = el('button', { class: 'btn sm primary' }, '保存修改');
+        const cancel = el('button', { class: 'btn sm ghost' }, '取消');
+        save.onclick = async () => {
+          const value = area.value.trim();
+          if (!value) { toast('译文不能为空', true); return; }
+          try {
+            const res = await api(`/api/history/${result.history_id}`, { method: 'PUT', body: { final_text: value } });
+            result.translation = value;
+            textEl.replaceChildren(value);
+            answerBox.replaceChildren(textEl, editBtn);
+            toast(res.correction ? '已保存修改，并记为纠错记忆（已启用）' : '译文已保存（内容未变化）');
+          } catch (error) { toast(error.message, true); }
+        };
+        cancel.onclick = () => answerBox.replaceChildren(textEl, editBtn);
+        answerBox.replaceChildren(area, el('div', { style: 'display:flex;gap:8px;margin-top:6px' }, save, cancel));
+        area.focus();
+      };
+      answerBox.append(editBtn);
+    }
+    container.append(
+      el('div', { class: 'answer-head' },
+        el('span', { class: `tag ${result.guard_status}` }, `守卫：${GUARD_LABEL[result.guard_status] || result.guard_status}`),
+        el('span', { class: 'tag neutral' }, `${result.backend === 'mock' ? '演示模式' : '模型'} · ${result.model || '—'}`),
+        result.persona ? el('span', { class: 'tag neutral' }, `人设：${result.persona.name}`) : null,
+        ...(result.used_plugins || []).map((id) => el('span', { class: 'tag neutral' }, `插件：${id}`))
+      ),
+      answerBox
+    );
+    const terms = (result.term_hits || []).slice(0, 12);
+    if (terms.length) {
+      container.append(el('div', { class: 'hits', style: 'margin-top:10px' },
+        terms.map((term) => el('span', { class: 'hit', title: term.domain || '' },
+          term.source_term, el('span', { class: 'arrow' }, '→'), el('span', { class: 'to' }, term.target_term)))));
+    }
+    if ((result.guard_notes || []).length) {
+      container.append(el('ul', { class: 'notes', style: 'margin-top:10px' },
+        result.guard_notes.map((note) => el('li', { class: note.startsWith('heuristic') ? 'degraded' : '' }, note))));
+    }
+  }
+
+  async function startAgentRun(t, textArea, trajectory, answer, statusLine, runBtn) {
+    if (!textArea.value.trim()) { toast('请先输入要翻译的原文', true); textArea.focus(); return; }
+    t.text = textArea.value;
+    t.busy = true;
+    runBtn.disabled = true;
+    runBtn.textContent = '运行中…';
+    statusLine.textContent = '已提交到后台智能体，正在逐步执行…';
+    trajectory.replaceChildren();
+    answer.replaceChildren();
+    try {
+      const started = await api('/api/agent/translate', {
+        method: 'POST',
+        body: {
+          text: t.text, source_lang: t.source, target_lang: t.target,
+          brand: state.brand, version: state.version,
+          domain: t.domain.trim() || null,
+          persona_id: t.persona || null,
+          deep: t.deep !== false, max_rounds: 2, show_prompt: false,
+        },
+      });
+      const runId = started.run_id;
+      // Poll until the background run finishes. Each poll refreshes the trajectory.
+      while (true) {
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        const run = await api(`/api/agent/runs/${encodeURIComponent(runId)}`);
+        t.run = run;
+        renderStepsInto(trajectory, run.steps || []);
+        if (run.status === 'done') {
+          t.result = run.result;
+          t.busy = false;
+          statusLine.textContent = '运行完成。最终译文如下。';
+          renderAgentResultInto(answer, run.result);
+          // Re-enable the result buttons: they were created disabled before
+          // this run had a result and never got refreshed in place.
+          const copy = document.getElementById('copy-translation');
+          const teach = document.getElementById('teach-correction');
+          if (copy) copy.disabled = false;
+          if (teach) teach.disabled = false;
+          break;
+        }
+        if (run.status === 'error') {
+          t.busy = false;
+          statusLine.textContent = `运行失败：${run.error || '未知错误'}`;
+          toast(run.error || '运行失败', true);
+          break;
+        }
+      }
+      runBtn.disabled = false;
+      runBtn.textContent = '开始智能翻译';
+    } catch (error) {
+      t.busy = false;
+      runBtn.disabled = false;
+      runBtn.textContent = '开始智能翻译';
+      statusLine.textContent = `提交失败：${error.message || error}`;
+      toast(error.message || '启动失败', true);
+    }
+  }
+
+  async function copyTranslation() {
+    const result = state.translate.result;
+    if (!result) { toast('还没有译文可复制', true); return; }
+    try {
+      await navigator.clipboard.writeText(result.translation);
+      toast('译文已复制');
+    } catch (_) {
+      // Clipboard API needs a secure context / permission. Fallback that works
+      // even on plain http and older browsers.
+      const area = document.createElement('textarea');
+      area.value = result.translation;
+      area.style.position = 'fixed';
+      area.style.opacity = '0';
+      document.body.append(area);
+      area.select();
+      const ok = document.execCommand && document.execCommand('copy');
+      area.remove();
+      toast(ok ? '译文已复制' : '浏览器不允许访问剪贴板，请手动选中译文复制', !ok);
+    }
+  }
+
+  // Global shortcuts, registered once. Ctrl on Windows/Linux, Cmd on macOS.
+  document.addEventListener('keydown', (event) => {
+    const mod = event.ctrlKey || event.metaKey;
+    if (!mod) return;
+    const key = event.key.toLowerCase();
+    if (key === 'enter' && currentView() === 'translate') {
+      event.preventDefault();
+      const run = document.getElementById('run-agent');
+      if (run && !run.disabled) run.click();
+    } else if (key === 'c' && event.shiftKey && state.translate.result) {
+      event.preventDefault();
+      copyTranslation();
+    } else if (key === 't' && event.shiftKey && state.translate.result) {
+      event.preventDefault();
+      const teach = document.getElementById('teach-correction');
+      if (teach && !teach.disabled) teach.click();
+    }
+  });
+
+  function renderResult(result) {
+    const notes = el('ul', { class: 'notes' });
+    for (const note of result.guard_notes || []) {
+      const kind = note.startsWith('heuristic') ? 'degraded' : note.startsWith('reject-guard') ? 'rewritten' : '';
+      notes.append(el('li', { class: kind }, note));
+    }
+    const termHits = (result.term_hits || []).map((term) =>
+      el('span', { class: 'hit', title: term.domain || '' },
+        term.source_term, el('span', { class: 'arrow' }, '→'), el('span', { class: 'to' }, term.target_term))
+    );
+    const memoryHits = (result.memory_hits || []).map((item) =>
+      el('span', { class: 'hit', title: item.note || '' },
+        item.source_span, el('span', { class: 'arrow' }, '→'), el('span', { class: 'to' }, item.accepted))
+    );
+    const body = el('div', { class: 'stack' },
+      el('div', { class: 'result-meta' },
+        el('span', { class: `tag ${result.guard_status}` }, `守卫：${GUARD_LABEL[result.guard_status] || result.guard_status}`),
+        el('span', { class: 'tag neutral' }, `${result.backend === 'mock' ? '演示模式' : '模型'} · ${result.model || '—'}`),
+        result.persona ? el('span', { class: 'tag neutral' }, `人设：${result.persona.name}`) : null,
+        ...(result.used_plugins || []).map((id) => el('span', { class: 'tag neutral' }, `插件：${id}`)),
+      ),
+      notes.children.length ? notes : null,
+      termHits.length ? el('div', {}, el('p', { class: 'small muted', style: 'margin:0 0 6px' }, `命中术语（${termHits.length}）`), el('div', { class: 'hits' }, termHits)) : null,
+      memoryHits.length ? el('div', {}, el('p', { class: 'small muted', style: 'margin:0 0 6px' }, `命中纠错记忆（${memoryHits.length}）`), el('div', { class: 'hits' }, memoryHits)) : null,
+      result.prompt_system ? el('details', { class: 'prompt' },
+        el('summary', {}, '查看实际发送给模型的系统提示词'),
+        el('pre', {}, result.prompt_system)
+      ) : null,
+    );
+    return el('section', { class: 'card' }, el('div', { class: 'card-head' },
+      el('div', {}, el('h2', { class: 'card-title' }, '本次结果'), el('p', { class: 'card-sub' }, '守卫复核后的译文与依据'))
+    ), body);
+  }
+
+  function openTeachModal(sourceText, badText, t) {
+    const form = el('div', { class: 'stack' });
+    const sourceInput = el('textarea', { class: 'input', rows: 2 }, sourceText || '');
+    const badInput = el('input', { class: 'input', value: badText || '', placeholder: '不想要的译法' });
+    const goodInput = el('input', { class: 'input', placeholder: '应采用的译法' });
+    const noteInput = el('input', { class: 'input', placeholder: '备注（可选）' });
+    form.append(
+      el('label', { class: 'field' }, el('span', { class: 'lbl' }, '源片段'), sourceInput),
+      el('label', { class: 'field' }, el('span', { class: 'lbl' }, '被拒绝的译法'), badInput),
+      el('label', { class: 'field' }, el('span', { class: 'lbl' }, '认可的译法'), goodInput),
+      el('label', { class: 'field' }, el('span', { class: 'lbl' }, '备注'), noteInput),
+      el('p', { class: 'small muted', style: 'margin:0' }, `将写入 ${state.brand} · ${state.version} · ${t.source}→${t.target}，默认进入待审核队列。`)
+    );
+    openModal({
+      title: '教它一个纠错',
+      body: form,
+      actions: [{
+        label: '保存并启用', class: 'primary',
+        onClick: async () => {
+          if (!goodInput.value.trim()) { toast('请填写认可的译法', true); goodInput.focus(); return; }
+          try {
+            await api('/api/corrections', {
+              method: 'POST',
+              body: {
+                brand: state.brand, version: state.version,
+                source_lang: t.source, target_lang: t.target,
+                source_span: sourceInput.value.trim(),
+                accepted: goodInput.value.trim(),
+                rejected: badInput.value.trim() ? [badInput.value.trim()] : [],
+                note: noteInput.value.trim() || null,
+                status: 'approved', origin: 'taught',
+              },
+            });
+            $('#modal').close();
+            toast('已写入纠错记忆并启用，下次翻译立即生效');
+            state.corrections.loaded = false;
+            refreshOverview();
+          } catch (error) { toast(error.message, true); }
+        },
+      }],
+    });
+    setTimeout(() => goodInput.focus(), 50);
+  }
+
+  // =================================================================== learn
+  async function renderLearn() {
+    const l = state.learn;
+    const view = $('#view');
+    const examples = l.examples.length ? l.examples : await api('/api/examples').catch(() => []);
+    l.examples = examples;
+
+    const contentArea = el('textarea', {
+      class: 'input', rows: 12,
+      placeholder: '粘贴技术文档、实施手册片段或客户群聊记录…\n\n支持的显式写法：\n成本中心 = Cost Center\n成本中心 → Cost Center\n成本中心（Cost Center）\n凭证不要翻译成 Certificate，应该翻译成 Voucher',
+      oninput: (e) => { l.content = e.target.value; },
+    }, l.content);
+
+    const titleInput = el('input', {
+      class: 'input', placeholder: '来源标题，如《云星空 V8 财务模块实施手册》',
+      value: l.title, oninput: (e) => { l.title = e.target.value; },
+    });
+
+    async function loadUploadedFile(file) {
+      if (!file) return;
+      if (file.size > 8 * 1024 * 1024) { toast('文件超过 8 MB，请截取需要的片段再导入', true); return; }
+      try {
+        toast(`正在解析 ${file.name}…`);
+        const parsed = await uploadDocument(file);
+        contentArea.value = parsed.text || '';
+        l.content = contentArea.value;
+        if (!titleInput.value.trim()) { titleInput.value = file.name; l.title = file.name; }
+        toast(`已提取 ${parsed.chars} 字：${file.name}`);
+      } catch (error) {
+        toast(error.message || '文件解析失败', true);
+      }
+    }
+
+    const fileInput = el('input', {
+      type: 'file',
+      accept: '.txt,.md,.markdown,.csv,.tsv,.json,.jsonl,.log,.xml,.yaml,.yml,.pdf,.docx,.xlsx,.xlsm,.pptx,.html,.htm,.rtf,.eml,.py,.js,.sql',
+      style: 'display:none',
+      onchange: async (e) => { await loadUploadedFile(e.target.files?.[0]); e.target.value = ''; },
+    });
+
+    const folderInput = el('input', {
+      type: 'file', webkitdirectory: true, directory: true, multiple: true, style: 'display:none',
+    });
+    const folderStatus = el('p', { class: 'small muted', style: 'margin:0' }, '');
+    const drop = el('div', { class: 'drop-zone' },
+      el('strong', {}, '拖入任意文件'),
+      '（PDF / Word / Excel / PPT / txt / md / csv / html），或 ',
+      el('button', { type: 'button', class: 'btn sm', onclick: () => fileInput.click() }, '选择文件'),
+      el('button', { type: 'button', class: 'btn sm', onclick: () => folderInput.click() }, '选择文件夹批量学习'),
+      el('div', { class: 'small', style: 'margin-top:6px' }, '文件只在本机解析；上限可在「设置 → 按用途分配模型」下方调整；解析后的文本会填入下面的编辑框，可检查后再学习')
+    );
+    ['dragenter', 'dragover'].forEach((name) => drop.addEventListener(name, (event) => {
+      event.preventDefault(); drop.classList.add('drag');
+    }));
+    ['dragleave', 'drop'].forEach((name) => drop.addEventListener(name, (event) => {
+      event.preventDefault(); drop.classList.remove('drag');
+    }));
+    drop.addEventListener('drop', async (event) => {
+      await loadUploadedFile(event.dataTransfer?.files?.[0]);
+    });
+
+    // Whole-folder learning: parse every supported file in the picked folder
+    // and run the extraction on each one, with visible progress.
+    async function learnFolder(files) {
+      let exts = ['.txt', '.md'];
+      try {
+        const formats = await api('/api/parse/formats');
+        if (formats.extensions?.length) exts = formats.extensions;
+      } catch (_) { /* keep defaults */ }
+      const supported = (name) => exts.some((ext) => name.toLowerCase().endsWith(ext));
+      const picked = files.filter((file) => supported(file.name)).slice(0, 60);
+      if (!picked.length) {
+        toast('这个文件夹里没有支持的文档（pdf / docx / xlsx / pptx / txt / md / csv / html…）', true);
+        return;
+      }
+      l.busy = true;
+      learnBtn.disabled = true;
+      let terms = 0;
+      let corrections = 0;
+      let skipped = 0;
+      const failed = [];
+      for (let index = 0; index < picked.length; index += 1) {
+        const file = picked[index];
+        const label = file.webkitRelativePath || file.name;
+        folderStatus.textContent = `正在学习 ${index + 1}/${picked.length}：${label}`;
+        folderStatus.style.color = 'var(--ok)';
+        try {
+          const parsed = await uploadDocument(file);
+          const text = (parsed.text || '').trim();
+          if (text.length < 20) { skipped += 1; continue; }
+          const report = await api('/api/learn', {
+            method: 'POST',
+            body: {
+              content: text, title: label, kind: l.kind,
+              source_lang: l.source, target_lang: l.target,
+              brand: state.brand, version: state.version,
+              domain: l.domain.trim() || null,
+            },
+          });
+          terms += report.terms_added.length;
+          corrections += report.corrections_added.length;
+        } catch (error) {
+          skipped += 1;
+          if (failed.length < 3) failed.push(`${file.name}：${error.message || '解析失败'}`);
+        }
+      }
+      l.busy = false;
+      learnBtn.disabled = false;
+      learnBtn.textContent = '开始学习';
+      folderStatus.textContent = `批量学习完成：${picked.length - skipped} 个文件 → 候选术语 ${terms} 条、纠错 ${corrections} 条（已进入待审核）`
+        + (skipped ? `；跳过 ${skipped} 个` : '')
+        + (failed.length ? `。失败示例：${failed.join('；')}` : '');
+      toast(`文件夹学习完成：候选术语 ${terms} 条、纠错 ${corrections} 条`);
+      await refreshOverview();
+    }
+    folderInput.onchange = async () => {
+      const files = Array.from(folderInput.files || []);
+      folderInput.value = '';
+      if (files.length) await learnFolder(files);
+    };
+
+    const kindSelect = el('select', { class: 'input', onchange: (e) => { l.kind = e.target.value; } },
+      el('option', { value: 'doc', selected: l.kind === 'doc' }, '技术文档'),
+      el('option', { value: 'chat', selected: l.kind === 'chat' }, '群聊记录'),
+      el('option', { value: 'other', selected: l.kind === 'other' }, '其他')
+    );
+    const sourceSelect = el('select', { class: 'input', onchange: (e) => { l.source = e.target.value; } }, langOptions(l.source));
+    const targetSelect = el('select', { class: 'input', onchange: (e) => { l.target = e.target.value; } }, langOptions(l.target));
+
+    const learnBtn = el('button', {
+      class: 'btn primary', disabled: l.busy,
+      onclick: async () => {
+        if (!contentArea.value.trim()) { toast('请先粘贴或导入一段文本', true); contentArea.focus(); return; }
+        l.content = contentArea.value;
+        l.title = titleInput.value.trim() || '未命名文档';
+        l.busy = true;
+        learnBtn.disabled = true;
+        learnBtn.textContent = '正在抽取候选…';
+        try {
+          l.report = await api('/api/learn', {
+            method: 'POST',
+            body: {
+              content: l.content, title: l.title, kind: l.kind,
+              source_lang: l.source, target_lang: l.target,
+              brand: state.brand, version: state.version,
+              domain: l.domain.trim() || null,
+            },
+          });
+          toast(`抽取完成：术语 ${l.report.terms_added.length} 条，纠错 ${l.report.corrections_added.length} 条`);
+          l.tab = l.report.corrections_added.length > l.report.terms_added.length ? 'corrections' : 'terms';
+          l.busy = false;
+          await refreshOverview();
+          renderView();
+        } catch (error) {
+          l.busy = false;
+          toast(error.message || '抽取失败', true);
+          renderView();
+        }
+      },
+    }, l.busy ? '正在抽取候选…' : '开始学习');
+
+    const exampleSelect = el('select', {
+      class: 'input',
+      onchange: (e) => {
+        const found = examples.find((item) => item.name === e.target.value);
+        if (found) {
+          contentArea.value = found.content;
+          l.content = found.content;
+          if (!titleInput.value) { titleInput.value = found.name; l.title = found.name; }
+          toast(`已载入示例 ${found.name}`);
+        }
+      },
+    }, el('option', { value: '' }, '载入一段示例…'), examples.map((item) => el('option', { value: item.name }, item.name)));
+
+    view.replaceChildren(
+      el('section', { class: 'card' },
+        el('div', { class: 'card-head' },
+          el('div', {}, el('h2', { class: 'card-title' }, '导入文本'), el('p', { class: 'card-sub' }, '抽取偏重召回；审核负责精度'))
+        ),
+        el('div', { class: 'stack' },
+          el('div', { class: 'row' },
+            el('label', { class: 'field' }, el('span', { class: 'lbl' }, '来源标题'), titleInput),
+            el('label', { class: 'field' }, el('span', { class: 'lbl' }, '类型'), kindSelect),
+          ),
+          el('div', { class: 'row' },
+            el('label', { class: 'field' }, el('span', { class: 'lbl' }, '源语言'), sourceSelect),
+            el('label', { class: 'field' }, el('span', { class: 'lbl' }, '目标语言'), targetSelect),
+            el('label', { class: 'field' }, el('span', { class: 'lbl' }, '业务域（可选）'),
+              el('input', { class: 'input', placeholder: '如 财务', value: l.domain, oninput: (e) => { l.domain = e.target.value; } })
+            ),
+          ),
+          drop, fileInput, folderInput, folderStatus, contentArea,
+          el('div', { class: 'row row-tight', style: 'align-items:center' },
+            exampleSelect, el('span', { class: 'spacer', style: 'flex:1' }), learnBtn
+          ),
+        )
+      )
+    );
+
+    if (l.report) view.append(renderReport(l.report));
+    view.append(await renderPending());
+  }
+
+  function renderReport(report) {
+    const stats = el('div', { class: 'report-stats' },
+      stat(report.terms_added.length, '新候选术语', 'ok'),
+      stat(report.corrections_added.length, '新候选纠错', 'ok'),
+      stat(report.duplicates.length, '重复跳过'),
+      stat(report.conflicts.length, '冲突需确认', report.conflicts.length ? 'warn' : ''),
+    );
+    const body = el('div', { class: 'stack' },
+      el('p', { class: 'small muted', style: 'margin:0' },
+        report.used_llm ? '由模型抽取。' : '由规则抽取（未配置真实模型，或模型输出不可解析）。',
+        ` 来源：${report.title}`
+      ),
+      el('p', { class: 'small', style: 'margin:0' },
+        '学到的东西进入「术语表」和「纠错记忆」的待审核队列，启用后才参与翻译——工坊没有单独的「知识库」页：术语表 + 纠错记忆 + 人设 + 历史对话，合起来就是它的知识库。'),
+      stats,
+    );
+    if (report.notes.length) body.append(el('ul', { class: 'notes' }, report.notes.map((note) => el('li', {}, note))));
+    if (report.conflicts.length) {
+      body.append(el('div', {}, el('p', { class: 'small muted', style: 'margin:0 0 6px' }, '冲突（同一原文出现不同译法，已进入候选并标注）'),
+        el('ul', { class: 'notes' }, report.conflicts.map((item) => el('li', { class: 'degraded' }, item)))));
+    }
+    return el('section', { class: 'card' },
+      el('div', { class: 'card-head' }, el('div', {}, el('h2', { class: 'card-title' }, '本次抽取报告'),
+        el('p', { class: 'card-sub' }, '以下候选都在待审核队列中，尚未生效'))),
+      body);
+  }
+
+  function stat(value, label, tone = '') {
+    return el('div', { class: `stat ${tone}` }, el('div', { class: 'num' }, String(value)), el('div', { class: 'lbl' }, label));
+  }
+
+  async function renderPending() {
+    const [terms, corrections] = await Promise.all([
+      api(`/api/terms?brand=${encodeURIComponent(state.brand)}&version=${encodeURIComponent(state.version)}&status=candidate`),
+      api(`/api/corrections?brand=${encodeURIComponent(state.brand)}&version=${encodeURIComponent(state.version)}&status=candidate`),
+    ]);
+    const l = state.learn;
+    if (l.tab === 'terms' && terms.length === 0 && corrections.length) l.tab = 'corrections';
+    if (l.tab === 'corrections' && corrections.length === 0 && terms.length) l.tab = 'terms';
+    const tabs = el('div', { class: 'pending-tabs' },
+      el('button', { type: 'button', class: l.tab === 'terms' ? 'active' : '', onclick: () => { l.tab = 'terms'; renderView(); } }, `术语 ${terms.length}`),
+      el('button', { type: 'button', class: l.tab === 'corrections' ? 'active' : '', onclick: () => { l.tab = 'corrections'; renderView(); } }, `纠错 ${corrections.length}`),
+    );
+    let table;
+    if (l.tab === 'terms') {
+      table = terms.length ? el('div', { class: 'table-wrap' }, el('table', { class: 'data' },
+        el('thead', {}, el('tr', {}, el('th', {}, '原文'), el('th', {}, '译文'), el('th', {}, '语言对'), el('th', {}, '来源'), el('th', {}, '操作'))),
+        el('tbody', {}, terms.map((item) => el('tr', {},
+          el('td', { class: 'cell-source' }, item.source_term),
+          el('td', { class: 'cell-target' }, item.target_term),
+          el('td', { class: 'mono' }, `${item.source_lang}→${item.target_lang}`),
+          el('td', { class: 'cell-note' }, item.source_ref || '—', item.note ? el('div', { class: 'small', style: 'color:var(--seal)' }, item.note) : null),
+          el('td', { class: 'cell-actions' },
+            el('button', { class: 'btn sm primary', onclick: () => reviewItem('terms', item.id, 'approved') }, '启用'),
+            el('button', { class: 'btn sm ghost', onclick: () => reviewItem('terms', item.id, 'retired') }, '忽略'),
+          )
+        )))
+      )) : emptyBlock('没有待审核的术语', '导入一段包含“原文 = 译文”或“原文（译文）”的文档试试。');
+    } else {
+      table = corrections.length ? el('div', { class: 'table-wrap' }, el('table', { class: 'data' },
+        el('thead', {}, el('tr', {}, el('th', {}, '源片段'), el('th', {}, '认可译法'), el('th', {}, '拒绝译法'), el('th', {}, '来源'), el('th', {}, '操作'))),
+        el('tbody', {}, corrections.map((item) => el('tr', {},
+          el('td', { class: 'cell-source' }, item.source_span),
+          el('td', { class: 'cell-target' }, item.accepted),
+          el('td', { class: 'mono small' }, (item.rejected || []).join(', ') || '—'),
+          el('td', { class: 'cell-note' }, item.source_ref || '—', item.note ? el('div', { class: 'small', style: 'color:var(--seal)' }, item.note) : null),
+          el('td', { class: 'cell-actions' },
+            el('button', { class: 'btn sm primary', onclick: () => reviewItem('corrections', item.id, 'approved') }, '启用'),
+            el('button', { class: 'btn sm ghost', onclick: () => reviewItem('corrections', item.id, 'retired') }, '忽略'),
+          )
+        )))
+      )) : emptyBlock('没有待审核的纠错', '在翻译页对不满意的译文点“这译法不对…”，或在文档里写“不要翻译成…应该翻译成…”。');
+    }
+    return el('section', { class: 'card' },
+      el('div', { class: 'card-head' },
+        el('div', {}, el('h2', { class: 'card-title' }, '待审核候选'), el('p', { class: 'card-sub' }, `${state.brand} · ${state.version}`)),
+        tabs),
+      table);
+  }
+
+  function emptyBlock(title, hint) {
+    return el('div', { class: 'empty' }, el('strong', {}, title), hint);
+  }
+
+  async function reviewItem(kind, id, status) {
+    try {
+      await api(`/api/${kind}/${encodeURIComponent(id)}`, { method: 'PATCH', body: { status } });
+      toast(status === 'approved' ? '已启用，将进入翻译链路' : '已忽略');
+      state.terms.loaded = false;
+      state.corrections.loaded = false;
+      await refreshOverview();
+      renderView();
+    } catch (error) { toast(error.message, true); }
+  }
+
+  // =================================================================== terms
+  function termForm(item = null) {
+    const form = el('div', { class: 'stack' });
+    const isEdit = !!item;
+    const fields = {
+      source_term: el('input', { class: 'input', value: item?.source_term || '' }),
+      target_term: el('input', { class: 'input', value: item?.target_term || '' }),
+      source_lang: el('select', { class: 'input' }, langOptions(item?.source_lang || 'zh')),
+      target_lang: el('select', { class: 'input' }, langOptions(item?.target_lang || 'en')),
+      domain: el('input', { class: 'input', value: item?.domain || '', placeholder: '可选，如 财务' }),
+      aliases: el('input', { class: 'input', value: (item?.aliases || []).join('；'), placeholder: '目标语别名，用分号分隔' }),
+      note: el('input', { class: 'input', value: item?.note || '', placeholder: '备注' }),
+      status: el('select', { class: 'input' },
+        Object.entries(STATUS_LABEL).map(([key, label]) => el('option', { value: key, selected: (item?.status || 'approved') === key }, label))
+      ),
+    };
+    form.append(
+      el('div', { class: 'row' },
+        el('label', { class: 'field' }, el('span', { class: 'lbl' }, '源术语'), fields.source_term),
+        el('label', { class: 'field' }, el('span', { class: 'lbl' }, '目标术语'), fields.target_term),
+      ),
+      el('div', { class: 'row' },
+        el('label', { class: 'field' }, el('span', { class: 'lbl' }, '源语言'), fields.source_lang),
+        el('label', { class: 'field' }, el('span', { class: 'lbl' }, '目标语言'), fields.target_lang),
+        el('label', { class: 'field' }, el('span', { class: 'lbl' }, '业务域'), fields.domain),
+      ),
+      el('label', { class: 'field' }, el('span', { class: 'lbl' }, '别名（译文侧可接受的写法）'), fields.aliases),
+      el('div', { class: 'row' },
+        el('label', { class: 'field' }, el('span', { class: 'lbl' }, '状态'), fields.status),
+        el('label', { class: 'field' }, el('span', { class: 'lbl' }, '备注'), fields.note),
+      ),
+    );
+    return { form, fields };
+  }
+
+  function openTermModal(item = null) {
+    const { form, fields } = termForm(item);
+    openModal({
+      title: item ? '编辑术语' : '新增术语',
+      body: form,
+      actions: [{
+        label: item ? '保存' : '添加', class: 'primary',
+        onClick: async () => {
+          const source = fields.source_term.value.trim();
+          const target = fields.target_term.value.trim();
+          if (!source || !target) { toast('源术语和目标术语都必填', true); return; }
+          const body = {
+            brand: item?.brand || state.brand,
+            version: item?.version || state.version,
+            source_lang: fields.source_lang.value,
+            target_lang: fields.target_lang.value,
+            domain: fields.domain.value.trim() || null,
+            source_term: source,
+            target_term: target,
+            aliases: fields.aliases.value.split(/[;；]/).map((s) => s.trim()).filter(Boolean),
+            note: fields.note.value.trim() || null,
+            status: fields.status.value,
+            origin: item?.origin || 'manual',
+          };
+          try {
+            if (item) await api(`/api/terms/${item.id}`, { method: 'PATCH', body });
+            else await api('/api/terms', { method: 'POST', body });
+            $('#modal').close();
+            toast(item ? '术语已保存' : '术语已添加');
+            state.terms.loaded = false;
+            await refreshOverview();
+            renderView();
+          } catch (error) { toast(error.message, true); }
+        },
+      }],
+    });
+  }
+
+  async function renderTerms() {
+    const t = state.terms;
+    const params = new URLSearchParams({ brand: state.brand, version: state.version });
+    if (t.status) params.set('status', t.status);
+    if (t.q.trim()) params.set('q', t.q.trim());
+    t.items = await api(`/api/terms?${params}`);
+    t.loaded = true;
+    $('#page-actions').replaceChildren(
+      el('button', { class: 'btn primary', onclick: () => openTermModal() }, '新增术语')
+    );
+    const filter = el('div', { class: 'row', style: 'align-items:flex-end' },
+      el('label', { class: 'field' }, el('span', { class: 'lbl' }, '搜索'),
+        el('input', {
+          class: 'input', placeholder: '原文 / 译文 / 别名', value: t.q,
+          oninput: (e) => { t.q = e.target.value; },
+          onkeydown: (e) => { if (e.key === 'Enter') renderView(); },
+        })),
+      el('label', { class: 'field' }, el('span', { class: 'lbl' }, '状态'),
+        el('select', { class: 'input', onchange: (e) => { t.status = e.target.value; renderView(); } },
+          el('option', { value: '' }, '全部'),
+          Object.entries(STATUS_LABEL).map(([key, label]) => el('option', { value: key, selected: t.status === key }, label)))),
+      el('div', { class: 'field', style: 'flex:0 0 auto' },
+        el('button', { class: 'btn', onclick: () => { renderView(); } }, '筛选')),
+    );
+    const table = t.items.length ? el('div', { class: 'table-wrap' }, el('table', { class: 'data' },
+      el('thead', {}, el('tr', {},
+        el('th', {}, '源术语'), el('th', {}, '目标术语'), el('th', {}, '语言对'), el('th', {}, '业务域'),
+        el('th', {}, '状态'), el('th', {}, '来源'), el('th', {}, '操作'))),
+      el('tbody', {}, t.items.map((item) => el('tr', {},
+        el('td', { class: 'cell-source' }, item.source_term,
+          item.aliases.length ? el('div', { class: 'small muted' }, `别名：${item.aliases.join(' / ')}`) : null),
+        el('td', { class: 'cell-target' }, item.target_term),
+        el('td', { class: 'mono small' }, `${item.source_lang}→${item.target_lang}`),
+        el('td', { class: 'small' }, item.domain || '—'),
+        el('td', {}, el('span', { class: `tag ${item.status}` }, STATUS_LABEL[item.status] || item.status)),
+        el('td', { class: 'cell-note' }, item.source_ref || '—', item.note ? el('div', { class: 'small' }, item.note) : null),
+        el('td', { class: 'cell-actions' },
+          item.status !== 'approved' ? el('button', { class: 'btn sm primary', onclick: () => reviewItem('terms', item.id, 'approved') }, '启用') : null,
+          item.status === 'approved' ? el('button', { class: 'btn sm ghost', onclick: () => reviewItem('terms', item.id, 'retired') }, '停用') : null,
+          el('button', { class: 'btn sm ghost', onclick: () => openTermModal(item) }, '编辑'),
+          el('button', { class: 'btn sm ghost', onclick: () => deleteItem('terms', item.id) }, '删除'),
+        )
+      )))
+    )) : emptyBlock('这个范围还没有术语', '点右上角“新增术语”，或到「学习」导入文档自动抽取。');
+    $('#view').replaceChildren(
+      el('section', { class: 'card' }, filter),
+      el('section', { class: 'card card-flush' }, table),
+    );
+  }
+
+  async function deleteItem(kind, id) {
+    if (!window.confirm('确定删除？此操作不可撤销。')) return;
+    try {
+      await api(`/api/${kind}/${encodeURIComponent(id)}`, { method: 'DELETE' });
+      toast('已删除');
+      state[kind].loaded = false;
+      await refreshOverview();
+      renderView();
+    } catch (error) { toast(error.message, true); }
+  }
+
+  // =============================================================== corrections
+  function correctionForm(item = null) {
+    const fields = {
+      source_span: el('input', { class: 'input', value: item?.source_span || '' }),
+      accepted: el('input', { class: 'input', value: item?.accepted || '' }),
+      rejected: el('input', { class: 'input', value: (item?.rejected || []).join('；'), placeholder: '多个用分号分隔' }),
+      source_lang: el('select', { class: 'input' }, langOptions(item?.source_lang || 'zh')),
+      target_lang: el('select', { class: 'input' }, langOptions(item?.target_lang || 'en')),
+      domain: el('input', { class: 'input', value: item?.domain || '', placeholder: '可选' }),
+      note: el('input', { class: 'input', value: item?.note || '', placeholder: '为什么这样译' }),
+      status: el('select', { class: 'input' },
+        Object.entries(STATUS_LABEL).map(([key, label]) => el('option', { value: key, selected: (item?.status || 'approved') === key }, label))),
+    };
+    const form = el('div', { class: 'stack' },
+      el('label', { class: 'field' }, el('span', { class: 'lbl' }, '源片段'), fields.source_span),
+      el('div', { class: 'row' },
+        el('label', { class: 'field' }, el('span', { class: 'lbl' }, '认可的译法'), fields.accepted),
+        el('label', { class: 'field' }, el('span', { class: 'lbl' }, '被拒绝的译法'), fields.rejected),
+      ),
+      el('div', { class: 'row' },
+        el('label', { class: 'field' }, el('span', { class: 'lbl' }, '源语言'), fields.source_lang),
+        el('label', { class: 'field' }, el('span', { class: 'lbl' }, '目标语言'), fields.target_lang),
+        el('label', { class: 'field' }, el('span', { class: 'lbl' }, '业务域'), fields.domain),
+      ),
+      el('div', { class: 'row' },
+        el('label', { class: 'field' }, el('span', { class: 'lbl' }, '状态'), fields.status),
+        el('label', { class: 'field' }, el('span', { class: 'lbl' }, '备注'), fields.note),
+      ),
+    );
+    return { form, fields };
+  }
+
+  function openCorrectionModal(item = null) {
+    const { form, fields } = correctionForm(item);
+    openModal({
+      title: item ? '编辑纠错记忆' : '新增纠错记忆',
+      body: form,
+      actions: [{
+        label: item ? '保存' : '添加', class: 'primary',
+        onClick: async () => {
+          if (!fields.source_span.value.trim() || !fields.accepted.value.trim()) {
+            toast('源片段和认可译法必填', true); return;
+          }
+          const body = {
+            brand: item?.brand || state.brand,
+            version: item?.version || state.version,
+            source_lang: fields.source_lang.value,
+            target_lang: fields.target_lang.value,
+            domain: fields.domain.value.trim() || null,
+            source_span: fields.source_span.value.trim(),
+            accepted: fields.accepted.value.trim(),
+            rejected: fields.rejected.value.split(/[;；]/).map((s) => s.trim()).filter(Boolean),
+            note: fields.note.value.trim() || null,
+            status: fields.status.value,
+            origin: item?.origin || 'manual',
+          };
+          try {
+            if (item) await api(`/api/corrections/${item.id}`, { method: 'PATCH', body });
+            else await api('/api/corrections', { method: 'POST', body });
+            $('#modal').close();
+            toast(item ? '纠错记忆已保存' : '纠错记忆已添加');
+            state.corrections.loaded = false;
+            await refreshOverview();
+            renderView();
+          } catch (error) { toast(error.message, true); }
+        },
+      }],
+    });
+  }
+
+  async function renderCorrections() {
+    const c = state.corrections;
+    const params = new URLSearchParams({ brand: state.brand, version: state.version });
+    if (c.status) params.set('status', c.status);
+    if (c.q.trim()) params.set('q', c.q.trim());
+    c.items = await api(`/api/corrections?${params}`);
+    c.loaded = true;
+    $('#page-actions').replaceChildren(
+      el('button', { class: 'btn primary', onclick: () => openCorrectionModal() }, '新增纠错')
+    );
+    const filter = el('div', { class: 'row', style: 'align-items:flex-end' },
+      el('label', { class: 'field' }, el('span', { class: 'lbl' }, '搜索'),
+        el('input', {
+          class: 'input', placeholder: '源片段 / 译法', value: c.q,
+          oninput: (e) => { c.q = e.target.value; },
+          onkeydown: (e) => { if (e.key === 'Enter') renderView(); },
+        })),
+      el('label', { class: 'field' }, el('span', { class: 'lbl' }, '状态'),
+        el('select', { class: 'input', onchange: (e) => { c.status = e.target.value; renderView(); } },
+          el('option', { value: '' }, '全部'),
+          Object.entries(STATUS_LABEL).map(([key, label]) => el('option', { value: key, selected: c.status === key }, label)))),
+      el('div', { class: 'field', style: 'flex:0 0 auto' },
+        el('button', { class: 'btn', onclick: () => { renderView(); } }, '筛选')),
+    );
+    const table = c.items.length ? el('div', { class: 'table-wrap' }, el('table', { class: 'data' },
+      el('thead', {}, el('tr', {},
+        el('th', {}, '源片段'), el('th', {}, '认可译法'), el('th', {}, '拒绝译法'), el('th', {}, '语言对'),
+        el('th', {}, '状态'), el('th', {}, '来源'), el('th', {}, '操作'))),
+      el('tbody', {}, c.items.map((item) => el('tr', {},
+        el('td', { class: 'cell-source' }, item.source_span),
+        el('td', { class: 'cell-target' }, item.accepted),
+        el('td', { class: 'mono small' }, (item.rejected || []).join(' / ') || '—'),
+        el('td', { class: 'mono small' }, `${item.source_lang}→${item.target_lang}`),
+        el('td', {}, el('span', { class: `tag ${item.status}` }, STATUS_LABEL[item.status] || item.status)),
+        el('td', { class: 'cell-note' }, item.source_ref || '—', item.note ? el('div', { class: 'small' }, item.note) : null),
+        el('td', { class: 'cell-actions' },
+          item.status !== 'approved' ? el('button', { class: 'btn sm primary', onclick: () => reviewItem('corrections', item.id, 'approved') }, '启用') : null,
+          item.status === 'approved' ? el('button', { class: 'btn sm ghost', onclick: () => reviewItem('corrections', item.id, 'retired') }, '停用') : null,
+          el('button', { class: 'btn sm ghost', onclick: () => openCorrectionModal(item) }, '编辑'),
+          el('button', { class: 'btn sm ghost', onclick: () => deleteItem('corrections', item.id) }, '删除'),
+        )
+      )))
+    )) : emptyBlock('还没有纠错记忆', '点右上角“新增纠错”，或在翻译页对译文点“这译法不对…”。');
+    $('#view').replaceChildren(
+      el('section', { class: 'card' }, filter),
+      el('section', { class: 'card card-flush' }, table),
+    );
+  }
+
+  // ================================================================= personas
+  function personaForm(item = null) {
+    const fields = {
+      name: el('input', { class: 'input', value: item?.name || '' }),
+      brand: el('input', { class: 'input', value: item?.brand || state.brand, placeholder: '*' }),
+      version: el('input', { class: 'input', value: item?.version || state.version, placeholder: '*' }),
+      lang_pair: el('input', { class: 'input', value: item?.lang_pair || '*', placeholder: 'zh-en 或 *' }),
+      tone: el('select', { class: 'input' },
+        REGISTERS.map(([key, label]) => el('option', { value: key, selected: (item?.tone || 'formal') === key }, label))),
+      system_prompt: el('textarea', { class: 'input', rows: 12 }, item?.system_prompt || ''),
+      examples: el('textarea', {
+        class: 'input', rows: 6,
+        placeholder: '每行一组：原文 => 译文',
+      }, (item?.examples || []).map((ex) => `${ex.source} => ${ex.target}`).join('\n')),
+    };
+    const form = el('div', { class: 'stack' },
+      el('div', { class: 'row' },
+        el('label', { class: 'field' }, el('span', { class: 'lbl' }, '名称'), fields.name),
+        el('label', { class: 'field' }, el('span', { class: 'lbl' }, '语域'), fields.tone),
+      ),
+      el('div', { class: 'row' },
+        el('label', { class: 'field' }, el('span', { class: 'lbl' }, '品牌（* 为通用）'), fields.brand),
+        el('label', { class: 'field' }, el('span', { class: 'lbl' }, '版本（* 为通用）'), fields.version),
+        el('label', { class: 'field' }, el('span', { class: 'lbl' }, '语言对（* 为通用）'), fields.lang_pair),
+      ),
+      el('label', { class: 'field' }, el('span', { class: 'lbl' }, '系统提示词'), fields.system_prompt),
+      el('label', { class: 'field' }, el('span', { class: 'lbl' }, '风格示例（每行“原文 => 译文”）'), fields.examples),
+    );
+    return { form, fields };
+  }
+
+  function openPersonaModal(item = null) {
+    const { form, fields } = personaForm(item);
+    openModal({
+      size: 'wide',
+      title: item ? '编辑人设' : '新建人设',
+      body: form,
+      actions: [{
+        label: '保存', class: 'primary',
+        onClick: async () => {
+          if (!fields.name.value.trim() || !fields.system_prompt.value.trim()) {
+            toast('名称和系统提示词必填', true); return;
+          }
+          const examples = fields.examples.value.split('\n').map((line) => {
+            const index = line.indexOf('=>');
+            if (index === -1) return null;
+            const source = line.slice(0, index).trim();
+            const target = line.slice(index + 2).trim();
+            return source && target ? { source, target } : null;
+          }).filter(Boolean);
+          const body = {
+            id: item?.id || null,
+            name: fields.name.value.trim(),
+            brand: fields.brand.value.trim() || '*',
+            version: fields.version.value.trim() || '*',
+            lang_pair: fields.lang_pair.value.trim() || '*',
+            tone: fields.tone.value,
+            system_prompt: fields.system_prompt.value.trim(),
+            examples,
+          };
+          try {
+            await api('/api/personas', { method: 'POST', body });
+            $('#modal').close();
+            toast('人设已保存');
+            await refreshPersonas();
+            renderView();
+          } catch (error) { toast(error.message, true); }
+        },
+      }],
+    });
+  }
+
+  async function renderPersonas() {
+    await refreshPersonas();
+    $('#page-actions').replaceChildren(
+      el('button', { class: 'btn primary', onclick: () => openPersonaModal() }, '新建人设'),
+      el('button', {
+        class: 'btn', title: '从历史对话与已启用纠错中提炼一个可编辑人设',
+        onclick: (event) => distillPersona(event.target),
+      }, '从历史提炼人设'),
+    );
+    const grid = el('div', { class: 'persona-grid' });
+    for (const persona of state.personas) {
+      const active = state.translate.persona === persona.id;
+      const fromPlugin = persona.origin.startsWith('plugin:');
+      // 内置与插件人设都可以编辑：内置是本地数据；插件人设的修改会存为本地覆盖，
+      // 删除覆盖后又恢复插件原始人设。只有非内置、非插件的人设可以删除。
+      const editable = true;
+      const deletable = !persona.readonly && !fromPlugin;
+      grid.append(el('article', { class: `persona-card${active ? ' active' : ''}` },
+        el('div', { style: 'display:flex;align-items:center;justify-content:space-between;gap:8px' },
+          el('h3', { class: 'persona-name' }, persona.name),
+          active ? el('span', { class: 'tag approved' }, '翻译页使用中') : null),
+        el('div', { class: 'persona-meta' },
+          el('span', { class: 'tag neutral' }, persona.brand === '*' && persona.version === '*' ? '通用' : `${persona.brand} · ${persona.version}`),
+          el('span', { class: 'tag neutral' }, persona.lang_pair === '*' ? '所有语言对' : persona.lang_pair),
+          el('span', { class: 'tag neutral' }, REGISTERS.find(([k]) => k === persona.tone)?.[1] || persona.tone),
+          persona.origin.startsWith('plugin:') ? el('span', {
+            class: persona.plugin_enabled === false ? 'tag retired' : 'tag candidate',
+          }, persona.plugin_enabled === false ? '插件·未启用' : '插件') : null,
+          persona.readonly ? el('span', { class: 'tag retired' }, '内置') : null,
+        ),
+        el('p', { class: 'persona-prompt' }, persona.system_prompt),
+        el('div', { class: 'persona-actions' },
+          el('button', {
+            class: 'btn sm', onclick: () => { state.translate.persona = persona.id; toast(`翻译页将使用「${persona.name}」`); renderView(); },
+          }, '设为默认'),
+          el('button', {
+            class: 'btn sm ghost', onclick: () => openPersonaModal({
+              ...persona, id: '', name: `${persona.name} 副本`,
+            }),
+          }, '复制'),
+          editable ? el('button', { class: 'btn sm ghost', onclick: () => openPersonaModal(persona) }, '编辑') : null,
+          deletable ? el('button', {
+            class: 'btn sm ghost',
+            onclick: async () => {
+              if (!window.confirm(`删除人设「${persona.name}」？`)) return;
+              try {
+                await api(`/api/personas/${persona.id}`, { method: 'DELETE' });
+                toast('已删除');
+                await refreshPersonas();
+                renderView();
+              } catch (error) { toast(error.message, true); }
+            },
+          }, '删除') : null,
+        )
+      ));
+    }
+    $('#view').replaceChildren(grid);
+  }
+
+  // ================================================================== plugins
+  async function renderPlugins() {
+    await refreshPlugins();
+    const root = state.plugins.plugin_root;
+    const installed = state.plugins.plugins;
+    let market = [];
+    try { market = (await api('/api/marketplace')).plugins || []; } catch (_) { /* market optional */ }
+
+    $('#page-actions').replaceChildren(
+      el('button', { class: 'btn', onclick: () => openPluginEditor(null) }, '＋ 新建插件'),
+      el('button', {
+        class: 'btn', onclick: async () => {
+          try { await api('/api/plugins/reload', { method: 'POST' }); await refreshPlugins(); renderView(); toast('已重新扫描插件目录'); }
+          catch (error) { toast(error.message, true); }
+        },
+      }, '重新扫描')
+    );
+
+    // ---- installed plugins ----
+    const list = el('div', { class: 'plugin-list' });
+    for (const plugin of installed) {
+      const broken = !!plugin.error;
+      list.append(el('article', { class: `plugin-card${plugin.enabled ? '' : ' off'}${broken ? ' broken' : ''}` },
+        el('div', { class: 'plugin-head' },
+          el('h3', { class: 'plugin-name' }, plugin.name),
+          broken ? el('span', { class: 'tag degraded' }, '加载失败')
+            : el('button', {
+                type: 'button', class: 'switch', role: 'switch',
+                'aria-checked': plugin.enabled ? 'true' : 'false',
+                'aria-label': `${plugin.enabled ? '停用' : '启用'} ${plugin.name}`,
+                onclick: async () => {
+                  try {
+                    await api(`/api/plugins/${encodeURIComponent(plugin.id)}/toggle`, { method: 'POST', body: { enabled: !plugin.enabled } });
+                    await refreshPlugins(); renderView();
+                    toast(plugin.enabled ? '已停用插件' : '已启用插件');
+                  } catch (error) { toast(error.message, true); }
+                },
+              })
+        ),
+        el('p', { class: 'plugin-desc' }, plugin.description || '（没有描述）'),
+        broken ? el('p', { class: 'plugin-error' }, plugin.error) : el('div', { class: 'plugin-meta' },
+          `id: ${plugin.id} · v${plugin.version}`,
+          plugin.countries?.length ? ` · ${plugin.countries.join('/')}` : '',
+          ` · 术语 ${plugin.term_count} · 人设 ${plugin.persona_count}`
+        ),
+        el('div', { class: 'plugin-meta' },
+          `语言对：${(plugin.source_langs || ['*']).join(',')} → ${(plugin.target_langs || ['*']).join(',')}`,
+          broken ? null : el('span', { class: 'tag neutral', style: 'margin-left:6px' },
+            plugin.target_langs?.includes('*') ? '所有目标语言生效' : `仅目标语言 ${plugin.target_langs?.join('/')} 时生效`)),
+        plugin.prompt ? el('p', { class: 'small muted', style: 'margin:0' }, plugin.prompt) : null,
+        el('div', { class: 'plugin-foot' },
+          el('button', { class: 'btn sm', onclick: () => openPluginDetail(plugin.id) }, '查看 / 编辑'),
+          el('button', {
+            class: 'btn sm ghost', onclick: async () => {
+              if (!window.confirm(`卸载插件「${plugin.name}」？这会删除它的文件夹。`)) return;
+              try { await api(`/api/plugins/${encodeURIComponent(plugin.id)}`, { method: 'DELETE' }); await refreshPlugins(); renderView(); toast('插件已卸载'); }
+              catch (error) { toast(error.message, true); }
+            },
+          }, '卸载')
+        )
+      ));
+    }
+    if (!list.children.length) {
+      list.append(el('div', { class: 'empty' }, el('strong', {}, '还没有安装插件'), '从下方插件市场一键安装，或点右上角新建。'));
+    }
+
+    // ---- marketplace ----
+    const marketList = el('div', { class: 'plugin-list' });
+    for (const item of market) {
+      marketList.append(el('article', { class: 'plugin-card' },
+        el('div', { class: 'plugin-head' },
+          el('h3', { class: 'plugin-name' }, item.name),
+          item.installed ? el('span', { class: 'tag approved' }, '已安装')
+            : el('button', {
+                class: 'btn sm primary', onclick: async () => {
+                  try { await api(`/api/marketplace/install/${encodeURIComponent(item.id)}`, { method: 'POST' }); await refreshPlugins(); renderView(); toast(`已安装「${item.name}」`); }
+                  catch (error) { toast(error.message, true); }
+                },
+              }, '安装')
+        ),
+        el('p', { class: 'plugin-desc' }, item.description || ''),
+        el('div', { class: 'plugin-meta' },
+          `id: ${item.id} · v${item.version}`, item.countries?.length ? ` · ${item.countries.join('/')}` : '',
+          ` · 术语 ${item.term_count || 0} · 人设 ${item.persona_count || 0}`),
+        el('div', { class: 'plugin-meta' }, `语言对：${(item.source_langs || ['*']).join(',')} → ${(item.target_langs || ['*']).join(',')}`),
+        el('div', { class: 'plugin-foot' },
+          el('button', { class: 'btn sm ghost', onclick: () => openMarketPreview(item) }, '查看详情')
+        )
+      ));
+    }
+    if (!marketList.children.length) {
+      marketList.append(el('div', { class: 'empty' }, '插件市场暂时不可用。'));
+    }
+
+    const guide = el('details', { class: 'prompt' },
+      el('summary', {}, '怎么制作插件？（三种方式，不用写代码）'),
+      el('div', { class: 'stack', style: 'margin-top:10px' },
+        el('p', { class: 'small', style: 'margin:0' },
+          '① 点右上角「＋ 新建插件」：填名称和语言范围，术语每行一条「源 => 目标 | 业务域 | 别名」，人设每行一条「名称 | 语言对 | 系统提示词」，保存后自动创建插件文件夹，立即可启用。'),
+        el('p', { class: 'small', style: 'margin:0' },
+          `② 手动放文件夹：在 ${root}/ 下新建一个文件夹，里面放一个 plugin.json（术语、人设都写在同一个文件里），可选 hooks.py 做提示词钩子。回到本页点「重新扫描」即可识别。`),
+        el('pre', {}, '{\n  \"id\": \"my-pack\",\n  \"name\": \"我的术语包\",\n  \"version\": \"0.1.0\",\n  \"description\": \"财务模块海外运维术语\",\n  \"brands\": [\"kingdee_cloud_star\"],\n  \"versions\": [\"v8\"],\n  \"source_langs\": [\"zh\"],\n  \"target_langs\": [\"en\"],\n  \"prompt\": \"补充给模型的领域说明（可选）\",\n  \"terms\": [\n    { \"source_term\": \"成本中心\", \"target_term\": \"Cost Center\", \"domain\": \"财务\" }\n  ],\n  \"personas\": [\n    { \"name\": \"海外运维顾问\", \"lang_pair\": \"zh-en\", \"system_prompt\": \"Write short, polite support replies.\" }\n  ]\n}'),
+        el('p', { class: 'small', style: 'margin:0' },
+          '③ 在下方「插件市场」一键安装官方术语包 / 语向包。三种方式保存后都无需重启，即时生效。'),
+      ));
+    $('#view').replaceChildren(
+      el('section', { class: 'card' },
+        el('div', { class: 'card-head' },
+          el('div', {}, el('h2', { class: 'card-title' }, '我的插件'),
+            el('p', { class: 'card-sub' }, `扫描目录：${root}。点「查看 / 编辑」可修改术语、人设和提示词，改完即时生效。`))),
+        guide,
+        list
+      ),
+      el('section', { class: 'card' },
+        el('div', { class: 'card-head' },
+          el('div', {}, el('h2', { class: 'card-title' }, '插件市场'),
+            el('p', { class: 'card-sub' }, '一键安装国家/行业术语包；也可以点右上角「新建插件」完全自己定义。'))),
+        marketList
+      )
+    );
+  }
+
+  function marketPreviewBody(item) {
+    const body = el('div', { class: 'stack' },
+      el('p', { class: 'muted small', style: 'margin:0' }, item.description || ''),
+      el('div', { class: 'kv' },
+        el('dt', {}, 'id'), el('dd', { class: 'mono' }, item.id),
+        el('dt', {}, '国家/地区'), el('dd', {}, (item.countries || []).join('、') || '通用'),
+        el('dt', {}, '语言对'), el('dd', {}, `${(item.source_langs || ['*']).join(',')} → ${(item.target_langs || ['*']).join(',')}`),
+        el('dt', {}, '品牌/版本'), el('dd', {}, `${(item.brands || ['*']).join(',')} · ${(item.versions || ['*']).join(',')}`),
+      ),
+      item.prompt ? el('div', {}, el('strong', { class: 'small' }, '提示词补充'), el('p', { class: 'small muted', style: 'margin:4px 0 0' }, item.prompt)) : null,
+      el('div', {}, el('strong', { class: 'small' }, `术语（${(item.terms || []).length}）`),
+        (item.terms || []).length ? el('div', { class: 'hits', style: 'margin-top:6px' },
+          item.terms.map((t) => el('span', { class: 'hit' }, t.source_term, el('span', { class: 'arrow' }, '→'), el('span', { class: 'to' }, t.target_term))))
+          : el('p', { class: 'small muted' }, '无'))
+    );
+    return body;
+  }
+
+  function openMarketPreview(item) {
+    openModal({
+      title: item.name,
+      body: marketPreviewBody(item),
+      actions: [item.installed ? null : {
+        label: '安装此插件', class: 'primary',
+        onClick: async () => {
+          try {
+            await api(`/api/marketplace/install/${encodeURIComponent(item.id)}`, { method: 'POST' });
+            $('#modal').close(); await refreshPlugins(); renderView(); toast(`已安装「${item.name}」，可点“查看 / 编辑”继续修改`);
+          } catch (error) { toast(error.message, true); }
+        },
+      }].filter(Boolean),
+    });
+  }
+
+  async function openPluginDetail(pluginId) {
+    let detail;
+    try { detail = await api(`/api/plugins/${encodeURIComponent(pluginId)}/detail`); }
+    catch (error) { toast(error.message, true); return; }
+    openPluginEditor(detail);
+  }
+
+  async function openPluginEditor(detail) {
+    const isNew = !detail;
+    const d = detail || {
+      id: '', name: '', version: '0.1.0', description: '', countries: [],
+      brands: ['*'], versions: ['*'], source_langs: ['zh'], target_langs: ['en'],
+      prompt: '', terms: [], personas: [], persona_refs: [],
+    };
+    let localPersonas = [];
+    try {
+      localPersonas = (await api('/api/personas')).filter((p) => !(p.origin || '').startsWith('plugin:'));
+    } catch (_) { /* picker degrades to empty */ }
+    const fields = {
+      id: el('input', { class: 'input', value: d.id || '', placeholder: 'my-erp-pack', disabled: !isNew }),
+      name: el('input', { class: 'input', value: d.name || '' }),
+      version: el('input', { class: 'input', value: d.version || '0.1.0' }),
+      description: el('input', { class: 'input', value: d.description || '' }),
+      countries: el('input', { class: 'input', value: (d.countries || []).join(', '), placeholder: 'US, GB, DE' }),
+      brands: el('input', { class: 'input', value: (d.brands || ['*']).join(', ') }),
+      versions: el('input', { class: 'input', value: (d.versions || ['*']).join(', ') }),
+      source_langs: el('input', { class: 'input', value: (d.source_langs || ['zh']).join(', ') }),
+      target_langs: el('input', { class: 'input', value: (d.target_langs || ['en']).join(', ') }),
+      prompt: el('textarea', { class: 'input', rows: 3 }, d.prompt || ''),
+    };
+    // terms editor: one per line "源术语 => 目标术语 [| 域] [| 别名]" using a textarea
+    const termsText = el('textarea', { class: 'input', rows: 7,
+      placeholder: '成本中心 => Cost Center | 财务\n凭证 => Voucher | 财务 | Receipt,Voucher',
+    }, (d.terms || []).map((t) => {
+      let line = `${t.source_term} => ${t.target_term}`;
+      if (t.domain) line += ` | ${t.domain}`;
+      if ((t.aliases || []).length) line += ` | ${t.aliases.join(',')}`;
+      return line;
+    }).join('\n'));
+    const personasText = el('textarea', { class: 'input', rows: 5,
+      placeholder: '每行一个人设：名称 | zh-en | 这里是系统提示词',
+    }, (d.personas || []).map((p) => `${p.name} | ${p.lang_pair} | ${p.system_prompt}`).join('\n'));
+
+    // Reference already-maintained personas: the plugin bundles them, but the
+    // personas themselves stay editable in the persona library.
+    const refs = new Set((d.persona_refs || []).map(String));
+    const personaChecks = localPersonas.map((p) => el('label',
+      { style: 'display:flex;gap:8px;align-items:center;padding:3px 0' },
+      el('input', { type: 'checkbox', checked: refs.has(p.id), 'data-pid': p.id }),
+      el('span', {}, p.name),
+      el('span', { class: 'small muted' },
+        `${p.lang_pair === '*' ? '通用' : p.lang_pair}${p.readonly ? ' · 内置' : ''}`)));
+    const personaPicker = el('div',
+      { style: 'border:1px solid var(--line);border-radius:6px;padding:8px 10px;max-height:190px;overflow-y:auto' },
+      personaChecks.length ? personaChecks : el('span', { class: 'small muted' }, '人设库里还没有本地人设；先到「人设」页新建，再回来勾选。'));
+
+    const split = (v) => String(v || '').split(/[,，]/).map((x) => x.trim()).filter(Boolean);
+    const body = el('div', { class: 'stack' },
+      el('div', { class: 'row' },
+        el('label', { class: 'field' }, el('span', { class: 'lbl' }, '插件 id'), fields.id),
+        el('label', { class: 'field' }, el('span', { class: 'lbl' }, '名称'), fields.name),
+        el('label', { class: 'field' }, el('span', { class: 'lbl' }, '版本'), fields.version),
+      ),
+      el('label', { class: 'field' }, el('span', { class: 'lbl' }, '描述'), fields.description),
+      el('div', { class: 'row' },
+        el('label', { class: 'field' }, el('span', { class: 'lbl' }, '国家/地区'), fields.countries),
+        el('label', { class: 'field' }, el('span', { class: 'lbl' }, '品牌'), fields.brands),
+        el('label', { class: 'field' }, el('span', { class: 'lbl' }, '版本'), fields.versions),
+      ),
+      el('div', { class: 'row' },
+        el('label', { class: 'field' }, el('span', { class: 'lbl' }, '源语言'), fields.source_langs),
+        el('label', { class: 'field' }, el('span', { class: 'lbl' }, '目标语言'), fields.target_langs),
+      ),
+      el('label', { class: 'field' }, el('span', { class: 'lbl' }, '提示词补充（追加到系统提示词）'), fields.prompt),
+      el('label', { class: 'field' }, el('span', { class: 'lbl' }, '术语（每行一条：源 => 目标 | 域 | 别名）'), termsText),
+      el('label', { class: 'field' }, el('span', { class: 'lbl' }, '引用已维护的人设（勾选即随插件打包；人设本身仍在「人设」页维护）'), personaPicker),
+      el('label', { class: 'field' }, el('span', { class: 'lbl' }, '插件自带人设（每行：名称 | 语言对 | 系统提示词，适合打包分享）'), personasText),
+      el('p', { class: 'small muted', style: 'margin:0' }, '保存后立即生效，不需要重启。'),
+    );
+    openModal({
+      size: 'wide',
+      title: isNew ? '新建插件' : `编辑插件 · ${d.name}`,
+      body,
+      actions: [{
+        label: isNew ? '创建插件' : '保存修改', class: 'primary',
+        onClick: async () => {
+          const id = (fields.id.value || '').trim();
+          if (!id || !fields.name.value.trim()) { toast('插件 id 和名称必填', true); return; }
+          const sourceLangs = split(fields.source_langs.value);
+          const targetLangs = split(fields.target_langs.value);
+          const terms = termsText.value.split('\n').map((line) => {
+            const parts = line.split('|').map((x) => x.trim());
+            const pair = parts[0] || '';
+            const idx = pair.indexOf('=>');
+            if (idx === -1) return null;
+            const source_term = pair.slice(0, idx).trim();
+            const target_term = pair.slice(idx + 2).trim();
+            if (!source_term || !target_term) return null;
+            return {
+              source_term, target_term,
+              source_lang: sourceLangs[0] || 'zh', target_lang: targetLangs[0] || 'en',
+              domain: parts[1] || null,
+              aliases: parts[2] ? split(parts[2]) : [],
+            };
+          }).filter(Boolean);
+          const personas = personasText.value.split('\n').map((line) => {
+            const parts = line.split('|').map((x) => x.trim());
+            if (parts.length < 3 || !parts[0] || !parts[2]) return null;
+            return { name: parts[0], lang_pair: parts[1] || '*', register: 'formal', system_prompt: parts.slice(2).join('|').trim() };
+          }).filter(Boolean);
+          const personaRefs = Array.from(personaPicker.querySelectorAll('input[type=checkbox]'))
+            .filter((box) => box.checked)
+            .map((box) => box.getAttribute('data-pid'));
+          const payload = {
+            id,
+            persona_refs: personaRefs,
+            name: fields.name.value.trim(),
+            version: fields.version.value.trim() || '0.1.0',
+            description: fields.description.value.trim(),
+            countries: split(fields.countries.value),
+            brands: split(fields.brands.value) || ['*'],
+            versions: split(fields.versions.value) || ['*'],
+            source_langs: sourceLangs,
+            target_langs: targetLangs,
+            prompt: fields.prompt.value.trim(),
+            terms, personas,
+          };
+          try {
+            if (isNew) await api('/api/plugins/create', { method: 'POST', body: payload });
+            else await api(`/api/plugins/${encodeURIComponent(d.id)}`, { method: 'PUT', body: payload });
+            $('#modal').close(); await refreshPlugins(); renderView();
+            toast(isNew ? '插件已创建' : '插件已保存，修改即时生效');
+          } catch (error) { toast(error.message, true); }
+        },
+      }],
+    });
+    if (isNew) setTimeout(() => fields.id.focus(), 60);
+  }
+
+  // ================================================================= settings
+  function buildModelsCard() {
+    const card = el('section', { class: 'card', id: 'models-card' });
+    async function reload() {
+      let payload;
+      try { payload = await api('/api/models'); }
+      catch (error) { card.replaceChildren(el('p', { class: 'muted' }, error.message)); return; }
+      const models = payload.models || [];
+      const active = payload.active_model || '';
+      const rows = models.length ? el('div', { class: 'table-wrap' }, el('table', { class: 'data' },
+        el('thead', {}, el('tr', {}, el('th', {}, '名称'), el('th', {}, '模型'), el('th', {}, 'Base URL'), el('th', {}, '类型'), el('th', {}, '适用范围'), el('th', {}, '状态'), el('th', {}, '操作'))),
+        el('tbody', {}, models.map((m) => el('tr', {},
+          el('td', {}, m.name || m.model),
+          el('td', { class: 'mono small' }, m.model),
+          el('td', { class: 'cell-note' }, m.base_url),
+          el('td', {}, el('span', { class: 'tag neutral' }, m.kind === 'cloud' ? '云端' : '本地')),
+          el('td', { class: 'small' }, modelScopeText(m)),
+          el('td', {}, m.id === active ? el('span', { class: 'tag approved' }, '当前使用') : el('span', { class: 'tag retired' }, '未选用')),
+          el('td', { class: 'cell-actions' },
+            m.id === active
+              ? el('button', { class: 'btn sm ghost', onclick: async () => {
+                  try { await api('/api/models/deactivate', { method: 'POST' }); await reload(); await refreshOverview(); toast('已取消手选模型，恢复自动路由'); }
+                  catch (error) { toast(error.message, true); }
+                } }, '取消选用')
+              : el('button', { class: 'btn sm primary', onclick: async () => {
+                  try { await api(`/api/models/${encodeURIComponent(m.id)}/activate`, { method: 'POST' }); await reload(); await refreshOverview(); toast(`已切换到 ${m.name || m.model}`); }
+                  catch (error) { toast(error.message, true); }
+                } }, '设为当前'),
+            el('button', { class: 'btn sm ghost', onclick: () => openModelEditor(m, reload) }, '编辑'),
+            el('button', { class: 'btn sm ghost', onclick: async () => {
+              toast('正在测试连接…');
+              try { const r = await api(`/api/models/${encodeURIComponent(m.id)}/test`, { method: 'POST' }); toast(r.message); }
+              catch (error) { toast(error.message, true); }
+            } }, '测试'),
+            el('button', { class: 'btn sm ghost', onclick: async () => {
+              if (!window.confirm(`删除模型「${m.name || m.model}」？`)) return;
+              try { await api(`/api/models/${encodeURIComponent(m.id)}`, { method: 'DELETE' }); await reload(); await refreshOverview(); toast('模型已删除'); }
+              catch (error) { toast(error.message, true); }
+            } }, '删除')
+          )
+        )))
+      )) : el('div', { class: 'empty' }, el('strong', {}, '还没有添加模型'), '点击下方按钮添加第一个模型，之后可在翻译页随时切换。');
+      card.replaceChildren(
+        el('div', { class: 'card-head' },
+          el('div', {}, el('h2', { class: 'card-title' }, '我的模型'),
+            el('p', { class: 'card-sub' }, '可以保存多个模型（本地/云端），在翻译页顶部下拉即可切换当前模型。')),
+          el('button', { class: 'btn primary sm', onclick: () => openModelEditor(null, reload) }, '＋ 添加模型')),
+        rows
+      );
+    }
+    reload();
+    return card;
+  }
+
+  function openModelEditor(model, afterSave) {
+    const isNew = !model;
+    const m = model || { name: '', base_url: 'http://localhost:11434/v1', model: '', api_key: '', kind: 'local' };
+    const fields = {
+      name: el('input', { class: 'input', value: m.name || '', placeholder: '如：本机 Qwen / DeepSeek 云端' }),
+      base_url: el('input', { class: 'input', value: m.base_url || '', placeholder: 'http://localhost:11434/v1' }),
+      model: el('input', { class: 'input', value: m.model || '', placeholder: 'qwen2.5:14b / deepseek-chat' }),
+      api_key: el('input', { class: 'input', type: 'password', value: m.api_key || '', placeholder: '本地可留空；云端填 API Key', autocomplete: 'off' }),
+      kind: el('select', { class: 'input' },
+        el('option', { value: 'local', selected: (m.kind || 'local') === 'local' }, '本地（Ollama / llama.cpp / vLLM）'),
+        el('option', { value: 'cloud', selected: m.kind === 'cloud' }, '云端（DeepSeek / OpenAI 兼容）')),
+      timeout: el('input', { class: 'input', type: 'number', min: '5', step: '1', value: m.timeout ?? 120 }),
+      temperature: el('input', { class: 'input', type: 'number', min: '0', max: '2', step: '0.1', value: m.temperature ?? 0.2 }),
+      lang_pairs: el('input', { class: 'input', value: (m.lang_pairs || []).join(', '), placeholder: '如 zh-en, *-en（留空=所有语言对）' }),
+      domains: el('input', { class: 'input', value: (m.domains || []).join(', '), placeholder: '如 财务, 供应链（留空=所有业务域）' }),
+    };
+    const presets = el('div', { class: 'preset-row' },
+      [
+        ['Ollama', 'http://localhost:11434/v1', 'qwen2.5:14b', 'local'],
+        ['llama.cpp', 'http://localhost:8082/v1', 'local-model', 'local'],
+        ['DeepSeek', 'https://api.deepseek.com/v1', 'deepseek-chat', 'cloud'],
+        ['OpenAI', 'https://api.openai.com/v1', 'gpt-4o-mini', 'cloud'],
+      ].map(([label, url, modelName, kind]) => el('button', {
+        type: 'button', class: 'btn sm ghost',
+        onclick: () => {
+          fields.base_url.value = url; fields.model.value = modelName;
+          fields.kind.value = kind;
+          if (!fields.name.value) fields.name.value = label;
+        },
+      }, label))
+    );
+    const body = el('div', { class: 'stack' },
+      el('div', { class: 'row' },
+        el('label', { class: 'field' }, el('span', { class: 'lbl' }, '显示名称'), fields.name),
+        el('label', { class: 'field' }, el('span', { class: 'lbl' }, '类型'), fields.kind),
+      ),
+      el('div', { class: 'preset-row' }, el('span', { class: 'small muted', style: 'align-self:center' }, '快速填入：'), presets),
+      el('label', { class: 'field' }, el('span', { class: 'lbl' }, 'Base URL'), fields.base_url),
+      el('div', { class: 'row' },
+        el('label', { class: 'field' }, el('span', { class: 'lbl' }, '模型名'), fields.model),
+        el('label', { class: 'field' }, el('span', { class: 'lbl' }, 'API Key'), fields.api_key),
+      ),
+      el('div', { class: 'row' },
+        el('label', { class: 'field' }, el('span', { class: 'lbl' }, '超时（秒）'), fields.timeout),
+        el('label', { class: 'field' }, el('span', { class: 'lbl' }, 'Temperature'), fields.temperature),
+      ),
+      el('div', { class: 'row' },
+        el('label', { class: 'field' }, el('span', { class: 'lbl' }, '专用语言对'), fields.lang_pairs),
+        el('label', { class: 'field' }, el('span', { class: 'lbl' }, '专用业务域'), fields.domains),
+      ),
+      el('p', { class: 'small muted', style: 'margin:0' }, '填了「专用语言对/业务域」后，这个小模型只接匹配的请求，其他请求仍走当前模型或自动路由。保存后可在翻译页顶部切换。')
+    );
+    openModal({
+      title: isNew ? '添加模型' : `编辑模型 · ${m.name || m.model}`,
+      body,
+      actions: [{
+        label: '保存', class: 'primary',
+        onClick: async () => {
+          if (!fields.base_url.value.trim() || !fields.model.value.trim()) {
+            toast('Base URL 和模型名必填', true); return;
+          }
+          const payload = {
+            name: fields.name.value.trim() || fields.model.value.trim(),
+            base_url: fields.base_url.value.trim(),
+            model: fields.model.value.trim(),
+            api_key: fields.api_key.value,
+            kind: fields.kind.value,
+            timeout: Number(fields.timeout.value) || 120,
+            temperature: Number(fields.temperature.value),
+            lang_pairs: fields.lang_pairs.value.split(/[,，]/).map((x) => x.trim()).filter(Boolean),
+            domains: fields.domains.value.split(/[,，]/).map((x) => x.trim()).filter(Boolean),
+          };
+          try {
+            if (isNew) await api('/api/models', { method: 'POST', body: payload });
+            else await api(`/api/models/${encodeURIComponent(m.id)}`, { method: 'PUT', body: payload });
+            $('#modal').close();
+            toast(isNew ? '模型已添加' : '模型已保存');
+            await afterSave();
+            await refreshOverview();
+          } catch (error) { toast(error.message, true); }
+        },
+      }],
+    });
+    if (isNew) setTimeout(() => fields.name.focus(), 50);
+  }
+
+  async function renderSettings() {
+    const payload = await api('/api/settings');
+    state.settings = payload;
+    const cfg = payload.config;
+    const b = cfg.backend;
+    const r = cfg.routing || { mode: 'auto', draft_local: true, review_cloud: true, failover: true, local_candidates: [] };
+    const fields = {
+      backend: el('select', { class: 'input', onchange: (e) => { b.backend = e.target.value; syncBackendFields(); } },
+        el('option', { value: 'mock', selected: b.backend === 'mock' }, '演示模式（离线，不调用模型）'),
+        el('option', { value: 'auto', selected: b.backend === 'auto' }, '★ 自动适配（先探测本机，找不到就用云端）'),
+        el('option', { value: 'openai', selected: b.backend === 'openai' }, 'OpenAI 兼容端点（固定地址）')),
+      base_url: el('input', { class: 'input', value: b.base_url, placeholder: 'http://localhost:11434/v1' }),
+      api_key: el('input', { class: 'input', type: 'password', value: b.api_key, placeholder: '本地服务可留空', autocomplete: 'off' }),
+      model: el('input', { class: 'input', value: b.model, placeholder: 'qwen2.5:14b' }),
+      cloud_base_url: el('input', { class: 'input', value: b.cloud_base_url || 'https://api.deepseek.com/v1' }),
+      cloud_api_key: el('input', { class: 'input', type: 'password', value: b.cloud_api_key || '', placeholder: 'sk-…（保存在本机 data/config.json）', autocomplete: 'off' }),
+      cloud_model: el('input', { class: 'input', value: b.cloud_model || 'deepseek-chat' }),
+      temperature: el('input', { class: 'input', type: 'number', step: '0.1', min: '0', max: '2', value: b.temperature }),
+      timeout: el('input', { class: 'input', type: 'number', step: '1', min: '5', value: b.timeout }),
+    };
+    const routeMode = el('select', { class: 'input', onchange: (e) => { r.mode = e.target.value; } },
+      el('option', { value: 'auto', selected: r.mode === 'auto' }, '自动：本机优先，找不到用云端'),
+      el('option', { value: 'local', selected: r.mode === 'local' }, '仅本地模型'),
+      el('option', { value: 'cloud', selected: r.mode === 'cloud' }, '仅云端模型'));
+    const draftLocal = el('input', { type: 'checkbox', checked: r.draft_local !== false });
+    const reviewCloud = el('input', { type: 'checkbox', checked: r.review_cloud !== false });
+    const failover = el('input', { type: 'checkbox', checked: r.failover !== false });
+
+    function syncBackendFields() {
+      const mode = fields.backend.value;
+      [fields.base_url, fields.api_key, fields.model].forEach((node) => { node.disabled = mode === 'mock'; });
+      [fields.cloud_base_url, fields.cloud_api_key, fields.cloud_model].forEach((node) => { node.disabled = mode === 'mock'; });
+    }
+    syncBackendFields();
+    const presets = el('div', { class: 'preset-row' },
+      [
+        ['Ollama', 'http://localhost:11434/v1', 'qwen2.5:14b'],
+        ['llama.cpp', 'http://localhost:8080/v1', 'local-model'],
+        ['vLLM', 'http://localhost:8000/v1', 'Qwen/Qwen2.5-14B-Instruct'],
+        ['DeepSeek', 'https://api.deepseek.com/v1', 'deepseek-chat'],
+      ].map(([label, url, model]) => el('button', {
+        type: 'button', class: 'btn sm ghost',
+        onclick: () => {
+          fields.backend.value = 'openai';
+          fields.base_url.value = url;
+          fields.model.value = model;
+          syncBackendFields();
+        },
+      }, label))
+    );
+    const testResult = el('p', { class: 'small muted', style: 'margin:0' }, '保存后可测试连接。');
+    const testBtn = el('button', {
+      class: 'btn', onclick: async () => {
+        testResult.textContent = '正在连接…';
+        try {
+          const result = await api('/api/settings/test', {
+            method: 'POST',
+            body: {
+              backend: fields.backend.value,
+              base_url: fields.base_url.value.trim(),
+              api_key: fields.api_key.value,
+              model: fields.model.value.trim(),
+            },
+          });
+          testResult.textContent = `${result.message}${result.models?.length ? ` 模型：${result.models.slice(0, 6).join(', ')}` : ''}`;
+          testResult.style.color = 'var(--ok)';
+        } catch (error) {
+          testResult.textContent = error.message;
+          testResult.style.color = 'var(--seal)';
+        }
+      },
+    }, '测试连接');
+    const statusBox = el('div', { class: 'status-box small', id: 'backend-status' }, '正在探测本机端点…');
+    async function refreshStatus() {
+      try {
+        const s = await api('/api/backend/status');
+        statusBox.replaceChildren(
+          el('div', {}, el('strong', {}, '本机模型：'),
+            s.mock ? '演示模式' : (s.local?.reachable
+              ? `已检测到 ${s.local.base_url}（${s.local.models?.slice(0, 4).join(', ') || s.local.model || '模型'}）`
+              : `未检测到${s.local?.last_error ? `（${s.local.last_error.slice(0, 80)}）` : ''}`)),
+          el('div', {}, el('strong', {}, '云端：'),
+            s.cloud?.configured ? `已配置 ${s.cloud.base_url} · ${s.cloud.model}` : '未配置 API Key'),
+          el('div', {}, el('strong', {}, '当前路由：'), s.mode || '—',
+            s.last_used ? ` · 上次使用：${s.last_used}` : ''),
+        );
+      } catch (error) { statusBox.textContent = `状态读取失败：${error.message}`; }
+    }
+    refreshStatus();
+
+    const saveBtn = el('button', {
+      class: 'btn primary', onclick: async () => {
+        const body = {
+          backend: {
+            backend: fields.backend.value,
+            base_url: fields.base_url.value.trim(),
+            api_key: fields.api_key.value,
+            model: fields.model.value.trim(),
+            cloud_base_url: fields.cloud_base_url.value.trim(),
+            cloud_api_key: fields.cloud_api_key.value,
+            cloud_model: fields.cloud_model.value.trim(),
+            temperature: Number(fields.temperature.value),
+            timeout: Number(fields.timeout.value),
+          },
+          routing: {
+            mode: routeMode.value,
+            draft_local: draftLocal.checked,
+            review_cloud: reviewCloud.checked,
+            failover: failover.checked,
+          },
+          quality: {
+            min_ratio: Number(minRatio.value),
+            max_ratio: Number(maxRatio.value),
+          },
+          default_brand: defaultBrand.value.trim() || cfg.default_brand,
+          default_version: defaultVersion.value.trim() || cfg.default_version,
+        };
+        try {
+          await api('/api/settings', { method: 'PUT', body });
+          toast('设置已保存并生效，正在重新探测本机端点…');
+          await refreshOverview();
+          await refreshStatus();
+          renderView();
+        } catch (error) { toast(error.message, true); }
+      },
+    }, '保存设置');
+
+    const minRatio = el('input', { class: 'input', type: 'number', step: '0.05', min: '0', value: cfg.quality.min_ratio });
+    const maxRatio = el('input', { class: 'input', type: 'number', step: '0.1', min: '0.1', value: cfg.quality.max_ratio });
+    const defaultBrand = el('input', { class: 'input', value: cfg.default_brand });
+    const defaultVersion = el('input', { class: 'input', value: cfg.default_version });
+
+    const modelsCard = buildModelsCard();
+
+    // Borrowed idea (per-task model config): each pipeline task can pin its own
+    // model + timeout + max_tokens, e.g. local small model drafts, cloud reviews.
+    const TASK_LABELS = [
+      ['draft', '翻译初稿', '生成第一版译文'],
+      ['review', '深度校订', '深度思考的第二轮校订'],
+      ['learn', '学习抽取', '从文档 / 群聊抽取候选术语'],
+      ['distill', '人设提炼', '从历史对话提炼人设'],
+    ];
+    const tm = cfg.task_models || {};
+    const fileCfg = cfg.files || { max_upload_mib: 8, max_text_mib: 8 };
+    const taskFields = {};
+    const taskRows = TASK_LABELS.map(([key, label, hint]) => {
+      const cur = tm[key] || {};
+      const modelSel = el('select', { class: 'input' },
+        el('option', { value: '', selected: !cur.model_id }, '跟随当前模型 / 自动路由'),
+        ...(cfg.models || []).map((m) => el('option', {
+          value: m.id, selected: cur.model_id === m.id,
+        }, `${m.name || m.model} · ${m.model}`)));
+      const timeout = el('input', { class: 'input', type: 'number', min: '5', step: '1', placeholder: '跟随模型', value: cur.timeout ?? '' });
+      const maxTokens = el('input', { class: 'input', type: 'number', min: '64', step: '1', placeholder: '默认', value: cur.max_tokens ?? '' });
+      taskFields[key] = { modelSel, timeout, maxTokens };
+      return el('div', { class: 'row', style: 'align-items:flex-end' },
+        el('label', { class: 'field', style: 'flex:2 1 240px' },
+          el('span', { class: 'lbl' }, label, el('span', { class: 'small muted', style: 'margin-left:6px' }, hint)), modelSel),
+        el('label', { class: 'field', style: 'flex:1 1 120px' }, el('span', { class: 'lbl' }, '超时（秒）'), timeout),
+        el('label', { class: 'field', style: 'flex:1 1 120px' }, el('span', { class: 'lbl' }, 'max_tokens'), maxTokens));
+    });
+    const uploadMib = el('input', { class: 'input', type: 'number', min: '1', step: '1', value: fileCfg.max_upload_mib ?? 8 });
+    const textMib = el('input', { class: 'input', type: 'number', min: '1', step: '1', value: fileCfg.max_text_mib ?? 8 });
+    const taskSaveBtn = el('button', {
+      class: 'btn primary',
+      onclick: async () => {
+        const taskModels = {};
+        for (const [key] of TASK_LABELS) {
+          const f = taskFields[key];
+          const entry = { model_id: f.modelSel.value };
+          if (f.timeout.value.trim()) entry.timeout = Number(f.timeout.value);
+          if (f.maxTokens.value.trim()) entry.max_tokens = Number(f.maxTokens.value);
+          taskModels[key] = entry;
+        }
+        try {
+          await api('/api/settings', { method: 'PUT', body: {
+            task_models: taskModels,
+            files: { max_upload_mib: Number(uploadMib.value) || 8, max_text_mib: Number(textMib.value) || 8 },
+          } });
+          toast('任务分工已保存并生效');
+          renderView();
+        } catch (error) { toast(error.message, true); }
+      },
+    }, '保存任务分工');
+    const taskCard = el('section', { class: 'card' },
+      el('div', { class: 'card-head' }, el('div', {},
+        el('h2', { class: 'card-title' }, '按用途分配模型'),
+        el('p', { class: 'card-sub' }, '借鉴任务分工的思路：初稿、深度校订、学习抽取、人设提炼可以各自指定模型与超时。例如本机小模型跑初稿、云端强模型跑校订和提炼；慢任务单独调大超时，不再拖累整条流水线。'))),
+      el('div', { class: 'stack' },
+        ...taskRows,
+        el('div', { class: 'row' },
+          el('label', { class: 'field' }, el('span', { class: 'lbl' }, '文档上传上限（MB）'), uploadMib),
+          el('label', { class: 'field' }, el('span', { class: 'lbl' }, '学习文本上限（MB）'), textMib)),
+        el('div', { class: 'row row-tight', style: 'align-items:center' }, taskSaveBtn),
+      ));
+
+    $('#view').replaceChildren(
+      modelsCard,
+      taskCard,
+      el('section', { class: 'card' },
+        el('div', { class: 'card-head' }, el('div', {}, el('h2', { class: 'card-title' }, '推理后端'),
+          el('p', { class: 'card-sub' }, '所有引擎都走 OpenAI 兼容协议：Ollama 默认 http://localhost:11434/v1，llama.cpp server 默认 http://localhost:8080/v1，vLLM 默认 http://localhost:8000/v1。'))),
+        el('div', { class: 'stack' },
+          el('label', { class: 'field' }, el('span', { class: 'lbl' }, '后端类型'), fields.backend),
+          el('div', { class: 'preset-row' }, el('span', { class: 'small muted', style: 'align-self:center' }, '快速填入：'), presets),
+          el('div', { class: 'row' },
+            el('label', { class: 'field', style: 'flex:2 1 260px' }, el('span', { class: 'lbl' }, 'Base URL'), fields.base_url),
+            el('label', { class: 'field', style: 'flex:1 1 180px' }, el('span', { class: 'lbl' }, '模型名'), fields.model),
+          ),
+          el('div', { class: 'row' },
+            el('label', { class: 'field', style: 'flex:2 1 260px' }, el('span', { class: 'lbl' }, 'API Key（保存在本机 data/config.json）'), fields.api_key),
+            el('label', { class: 'field' }, el('span', { class: 'lbl' }, 'Temperature'), fields.temperature),
+            el('label', { class: 'field' }, el('span', { class: 'lbl' }, '超时（秒）'), fields.timeout),
+          ),
+          el('div', { class: 'row row-tight', style: 'align-items:center' }, testBtn, testResult),
+          el('p', { class: 'small muted', style: 'margin:0' },
+            'Windows 推荐 Ollama 或 llama.cpp；需要 vLLM 高并发时在 Linux/WSL2 上部署。换引擎只改这里的地址与模型名。'),
+        )
+      ),
+      el('section', { class: 'card' },
+        el('div', { class: 'card-head' },
+          el('div', {}, el('h2', { class: 'card-title' }, '端点状态'),
+            el('p', { class: 'card-sub' }, '自动探测结果，启动本地模型后可点刷新重新探测')),
+          el('button', {
+            class: 'btn sm', onclick: async () => {
+              statusBox.textContent = '正在重新探测…';
+              try { await api('/api/backend/refresh', { method: 'POST' }); await refreshStatus(); toast('已重新探测本机端点'); }
+              catch (error) { toast(error.message, true); }
+            },
+          }, '刷新探测')
+        ),
+        statusBox
+      ),
+      el('section', { class: 'card' },
+        el('div', { class: 'card-head' }, el('div', {}, el('h2', { class: 'card-title' }, '云端备用端点'),
+          el('p', { class: 'card-sub' }, '自动模式找不到本机模型时走这里；深度校订也可指定走云端强模型。'))),
+        el('div', { class: 'stack' },
+          el('div', { class: 'row' },
+            el('label', { class: 'field', style: 'flex:2 1 260px' }, el('span', { class: 'lbl' }, '云端 Base URL'), fields.cloud_base_url),
+            el('label', { class: 'field', style: 'flex:1 1 180px' }, el('span', { class: 'lbl' }, '云端模型名'), fields.cloud_model),
+          ),
+          el('label', { class: 'field' }, el('span', { class: 'lbl' }, '云端 API Key'), fields.cloud_api_key),
+        )
+      ),
+      el('section', { class: 'card' },
+        el('div', { class: 'card-head' }, el('div', {}, el('h2', { class: 'card-title' }, '智能路由'),
+          el('p', { class: 'card-sub' }, '本地快、云端强：可让初稿走本机、校订走云端；任一端点失败自动切换。'))),
+        el('div', { class: 'stack' },
+          el('label', { class: 'field' }, el('span', { class: 'lbl' }, '路由模式'), routeMode),
+          el('div', { class: 'row' },
+            el('label', { class: 'inline-toggle' }, draftLocal, '初稿使用本地模型'),
+            el('label', { class: 'inline-toggle' }, reviewCloud, '深度校订使用云端模型'),
+            el('label', { class: 'inline-toggle' }, failover, '端点故障自动转移'),
+          ),
+        )
+      ),
+      el('section', { class: 'card' },
+        el('div', { class: 'card-head' }, el('div', {}, el('h2', { class: 'card-title' }, '工作范围与质量阈值'),
+          el('p', { class: 'card-sub' }, '默认品牌/版本用于新会话；质量阈值用于启发式守卫的长度比检查。'))),
+        el('div', { class: 'stack' },
+          el('div', { class: 'row' },
+            el('label', { class: 'field' }, el('span', { class: 'lbl' }, '默认品牌'), defaultBrand),
+            el('label', { class: 'field' }, el('span', { class: 'lbl' }, '默认版本'), defaultVersion),
+          ),
+          el('div', { class: 'row' },
+            el('label', { class: 'field' }, el('span', { class: 'lbl' }, '译文/原文 最小长度比'), minRatio),
+            el('label', { class: 'field' }, el('span', { class: 'lbl' }, '译文/原文 最大长度比'), maxRatio),
+          ),
+          el('div', { class: 'row row-tight', style: 'align-items:center' }, saveBtn),
+        )
+      ),
+      el('section', { class: 'card' },
+        el('h2', { class: 'card-title' }, '本机数据'),
+        el('dl', { class: 'kv' },
+          el('dt', {}, '数据目录'), el('dd', { class: 'mono small' }, payload.data_dir),
+          el('dt', {}, '插件目录'), el('dd', { class: 'mono small' }, payload.plugin_root),
+          el('dt', {}, '数据库'), el('dd', { class: 'mono small' }, `${payload.data_dir}/atelier.db`),
+          el('dt', {}, '配置'), el('dd', { class: 'mono small' }, `${payload.data_dir}/config.json`),
+        ),
+        el('p', { class: 'small muted', style: 'margin:10px 0 0' }, '备份整个 data/ 目录即可迁移术语、纠错记忆、人设和设置；不要把它提交到公开仓库。'),
+      )
+    );
+  }
+
+  // ================================================================== boot
+  async function boot() {
+    syncScope();
+    $('#scope-brand').value = state.brand;
+    $('#scope-version').value = state.version;
+    await refreshOverview();
+    await refreshPersonas().catch(() => {});
+    navigate();
+  }
+
+  boot();
+})();
