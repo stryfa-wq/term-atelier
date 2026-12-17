@@ -18,16 +18,20 @@
 
       <div class="scope" aria-label="当前产品、版本与项目">
         <label class="scope-label" for="scope-brand">当前工作范围</label>
-        <div class="scope-row">
-          <input id="scope-brand" list="scope-brands" placeholder="品牌" autocomplete="off" spellcheck="false">
-          <span class="scope-dot">·</span>
-          <input id="scope-version" list="scope-versions" placeholder="版本" autocomplete="off" spellcheck="false">
-          <span class="scope-dot">·</span>
-          <input id="scope-project" list="scope-projects" placeholder="项目" autocomplete="off" spellcheck="false">
+        <label class="scope-field">
+          <span class="scope-key">产品</span>
+          <input id="scope-brand" placeholder="产品 id" autocomplete="off" spellcheck="false">
+        </label>
+        <div class="scope-pair">
+          <label class="scope-field">
+            <span class="scope-key">版本</span>
+            <input id="scope-version" placeholder="版本" autocomplete="off" spellcheck="false">
+          </label>
+          <label class="scope-field">
+            <span class="scope-key">项目</span>
+            <input id="scope-project" placeholder="* 通用" autocomplete="off" spellcheck="false">
+          </label>
         </div>
-        <datalist id="scope-brands"></datalist>
-        <datalist id="scope-versions"></datalist>
-        <datalist id="scope-projects"></datalist>
         <p class="scope-hint">术语、纠错和人设按 产品 + 版本 + 项目 隔离；通用（*）条目对所有范围生效。修改后按 Enter 应用。</p>
       </div>
 

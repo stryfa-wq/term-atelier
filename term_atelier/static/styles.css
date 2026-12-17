@@ -102,17 +102,36 @@ code, .mono { font-family: var(--mono); font-size: .9em; }
 
 .scope { padding: 12px 12px 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--paper-2); }
 .scope-label { display: block; font-size: 11px; letter-spacing: .12em; color: var(--ink-3); margin-bottom: 8px; }
-.scope-row { display: flex; align-items: center; gap: 4px; }
-.scope-row input {
+/* 产品一行、版本+项目一行：窄侧栏里每个值都能显示完整 */
+.scope-field { display: flex; align-items: center; gap: 6px; margin-bottom: 7px; }
+.scope-field:last-of-type { margin-bottom: 0; }
+.scope-key { flex: none; width: 2.1em; font-size: 11px; color: var(--ink-3); letter-spacing: .08em; }
+.scope-field input {
   min-width: 0; width: 100%; flex: 1; border: 0; border-bottom: 1px dashed var(--line-2);
   background: transparent; padding: 3px 2px; font-family: var(--mono); font-size: 12px;
 }
-/* 产品 · 版本 · 项目 三段：空间紧张时允许换行，输入框始终可缩 */
-.scope-row { flex-wrap: wrap; row-gap: 2px; }
-.scope-row input { font-size: 11.5px; }
-.scope-row input:focus { outline: none; border-bottom-color: var(--teal); }
-.scope-dot { color: var(--line-2); }
+.scope-field input:focus { outline: none; border-bottom-color: var(--teal); }
+.scope-pair { display: flex; gap: 10px; }
+.scope-pair .scope-field { flex: 1; min-width: 0; margin-bottom: 0; }
 .scope-hint { margin: 8px 0 0; font-size: 11px; line-height: 1.45; color: var(--ink-3); }
+
+/* 自制范围下拉：细边框、跟随主题，替代原生 datalist 的粗边框弹窗。
+   容器 pointer-events:none：弹窗空白处点击穿透到下方输入框，不挡路；
+   选项行本身可点。 */
+.combo-pop {
+  position: fixed; z-index: 90; min-width: 190px; max-height: 236px; overflow: auto;
+  background: var(--paper); border: 1px solid var(--line); border-radius: 8px;
+  box-shadow: var(--shadow); padding: 4px; pointer-events: none;
+}
+.combo-opt {
+  display: flex; justify-content: space-between; align-items: baseline; gap: 10px;
+  padding: 5px 8px; border-radius: 6px; font-size: 12px; cursor: pointer;
+  pointer-events: auto;
+}
+.combo-opt .v { font-family: var(--mono); color: var(--ink); word-break: break-all; }
+.combo-opt .n { color: var(--ink-3); font-size: 11px; white-space: nowrap; }
+.combo-opt:hover, .combo-opt.active { background: var(--teal-wash); }
+.combo-empty { padding: 6px 8px; font-size: 11px; color: var(--ink-3); }
 
 .nav { display: flex; flex-direction: column; gap: 2px; }
 .nav a {

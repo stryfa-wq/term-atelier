@@ -161,9 +161,12 @@
       el('option', { value: 'current', selected: scope === 'current' }, '当前范围'),
       el('option', { value: 'brand', selected: scope === 'brand' }, '按产品'),
       el('option', { value: 'project', selected: scope === 'project' }, '按项目'));
-    const brand = el('input', { class: 'input', value: item?.brand || '*', placeholder: '*（通用）', list: 'scope-brands' });
-    const version = el('input', { class: 'input', value: item?.version || '*', placeholder: '*（通用）', list: 'scope-versions' });
-    const project = el('input', { class: 'input', value: item?.project || '*', placeholder: '*（通用）', list: 'scope-projects' });
+    const brand = el('input', { class: 'input', value: item?.brand || '*', placeholder: '*（通用）', autocomplete: 'off' });
+    const version = el('input', { class: 'input', value: item?.version || '*', placeholder: '*（通用）', autocomplete: 'off' });
+    const project = el('input', { class: 'input', value: item?.project || '*', placeholder: '*（通用）', autocomplete: 'off' });
+    attachCombo(brand, 'brand');
+    attachCombo(version, 'version');
+    attachCombo(project, 'project');
     scopeSel.addEventListener('change', () => {
       const v = scopeSel.value;
       if (v === 'general') { brand.value = '*'; version.value = '*'; project.value = '*'; }
@@ -410,7 +413,6 @@
     state.version = version;
     state.project = project;
     syncScope();
-    fillScopeDatalists();
     state.terms.loaded = false;
     state.corrections.loaded = false;
   }
@@ -419,6 +421,9 @@
     renderView();
     refreshBadges();
   }
+  attachCombo($('#scope-brand'), 'brand', applyScope);
+  attachCombo($('#scope-version'), 'version', applyScope);
+  attachCombo($('#scope-project'), 'project', applyScope);
   ['#scope-brand', '#scope-version', '#scope-project'].forEach((selector) => {
     const node = $(selector);
     node.addEventListener('input', () => { readScope(); });
@@ -427,11 +432,21 @@
     });
   });
 
-  function fillScopeDatalists() {
+  // ---- 自制范围下拉：跟随主题、细边框，替代原生 datalist 的粗弹窗 ----
+  let comboPop = null;
+  function closeCombo() {
+    if (!comboPop) return;
+    comboPop.input._comboOpen = false;
+    comboPop.node.remove();
+    comboPop = null;
+  }
+
+  // 候选项 = 配置的产品/项目 + 数据里出现过的范围 + 当前输入值。
+  function scopeOptions(kind) {
     const products = state.overview?.products || [];
     const projects = state.overview?.projects || [];
-    const brands = new Set([state.brand, ...products.map((p) => p.id)]);
-    const versions = new Set([state.version]);
+    const brands = new Set(['*', state.brand, ...products.map((p) => p.id)]);
+    const versions = new Set(['*', state.version]);
     const projectSet = new Set(['*', state.project, ...projects.map((p) => p.id)]);
     (state.overview?.scopes || []).forEach(({ brand, version, project }) => {
       brands.add(brand); versions.add(version);
@@ -441,14 +456,71 @@
       if (p.id === state.brand) (p.versions || []).forEach((v) => versions.add(v));
     });
     const nameOf = (id) => (products.find((p) => p.id === id) || {}).name || '';
-    $('#scope-brands').replaceChildren(...Array.from(brands).map((b) => el('option', { value: b },
-      nameOf(b) ? `${b} — ${nameOf(b)}` : b)));
-    $('#scope-versions').replaceChildren(...Array.from(versions).map((v) => el('option', { value: v })));
-    $('#scope-projects').replaceChildren(...Array.from(projectSet).map((p) => {
-      if (p === '*') return el('option', { value: '*' }, '通用（所有产品与项目）');
-      const nm = (projects.find((x) => x.id === p) || {}).name || '';
-      return el('option', { value: p }, nm ? `${p} — ${nm}` : p);
+    const projName = (id) => (projects.find((x) => x.id === id) || {}).name || '';
+    if (kind === 'brand') return Array.from(brands).map((v) => ({ value: v, label: v === '*' ? '通用（*）' : nameOf(v) }));
+    if (kind === 'version') return Array.from(versions).map((v) => ({ value: v, label: v === '*' ? '通用（*）' : '' }));
+    return Array.from(projectSet).map((v) => ({
+      value: v, label: v === '*' ? '通用（所有产品与项目）' : projName(v),
     }));
+  }
+
+  function attachCombo(input, kind, onPick) {
+    const show = () => {
+      if (input._comboSilent) return;
+      const q = input.value.trim().toLowerCase();
+      // 值为 * 或空时不过滤：表单里 * 表示通用，应看到全部候选而不是空列表。
+      const opts = scopeOptions(kind).filter((o) =>
+        !q || q === '*' || o.value.toLowerCase().includes(q) || (o.label || '').toLowerCase().includes(q));
+      closeCombo();
+      if (!opts.length) return;
+      const pop = el('div', { class: 'combo-pop' });
+      const pick = (o) => {
+        closeCombo();
+        input._comboSilent = true;
+        input.value = o.value;
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        input._comboSilent = false;
+        if (onPick) onPick();
+      };
+      const items = opts.map((o) => el('div', { class: 'combo-opt', role: 'option',
+        onmousedown: (e) => { e.preventDefault(); pick(o); } },
+        el('span', { class: 'v' }, o.value),
+        o.label ? el('span', { class: 'n' }, o.label) : null));
+      pop.append(...items);
+      document.body.appendChild(pop);
+      const rect = input.getBoundingClientRect();
+      pop.style.left = `${Math.max(8, Math.min(rect.left, window.innerWidth - pop.offsetWidth - 8))}px`;
+      pop.style.top = `${rect.bottom + 4}px`;
+      pop.style.minWidth = `${Math.max(rect.width, 190)}px`;
+      comboPop = { node: pop, items, opts, idx: -1, input, pick };
+      input._comboOpen = true;
+    };
+    const move = (delta) => {
+      if (!comboPop || comboPop.input !== input) {
+        show();
+        if (!comboPop) return;
+      }
+      const n = comboPop.items.length;
+      comboPop.idx = (comboPop.idx + delta + n) % n;
+      comboPop.items.forEach((it, i) => it.classList.toggle('active', i === comboPop.idx));
+      comboPop.items[comboPop.idx].scrollIntoView({ block: 'nearest' });
+    };
+    input.addEventListener('focus', show);
+    input.addEventListener('input', show);
+    // 只关自己的弹窗：焦点从 A 移到 B 时，A 的 blur 延时不能把 B 刚弹出的窗口关掉。
+    input.addEventListener('blur', () => setTimeout(() => {
+      if (comboPop && comboPop.input === input) closeCombo();
+    }, 150));
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowDown') { e.preventDefault(); move(1); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); move(-1); }
+      else if (e.key === 'Escape') { closeCombo(); }
+      else if (e.key === 'Enter' && comboPop && comboPop.input === input) {
+        e.preventDefault();
+        if (comboPop.idx >= 0) comboPop.pick(comboPop.opts[comboPop.idx]);
+        else closeCombo();
+      }
+    });
   }
 
   // ------------------------------------------------------------------ chrome
@@ -502,7 +574,6 @@
   async function refreshOverview() {
     try {
       state.overview = await api('/api/overview');
-      fillScopeDatalists();
       const backend = state.overview.backend;
       const routing = state.overview.backend_status || {};
       const pill = $('#backend-pill');
@@ -1442,12 +1513,15 @@
     function updateLearnPreview() {
       learnPreview.textContent = `将写入 ${scopeText(l.brand.trim() || '*', l.version.trim() || '*', l.project.trim() || '*')}；候选会进入待审核队列。`;
     }
-    const learnBrand = el('input', { class: 'input', value: l.brand, placeholder: '*（通用）', list: 'scope-brands',
+    const learnBrand = el('input', { class: 'input', value: l.brand, placeholder: '*（通用）', autocomplete: 'off',
       oninput: (e) => { l.brand = e.target.value; updateLearnPreview(); } });
-    const learnVersion = el('input', { class: 'input', value: l.version, placeholder: '*（通用）', list: 'scope-versions',
+    const learnVersion = el('input', { class: 'input', value: l.version, placeholder: '*（通用）', autocomplete: 'off',
       oninput: (e) => { l.version = e.target.value; updateLearnPreview(); } });
-    const learnProject = el('input', { class: 'input', value: l.project, placeholder: '*（通用）', list: 'scope-projects',
+    const learnProject = el('input', { class: 'input', value: l.project, placeholder: '*（通用）', autocomplete: 'off',
       oninput: (e) => { l.project = e.target.value; updateLearnPreview(); } });
+    attachCombo(learnBrand, 'brand');
+    attachCombo(learnVersion, 'version');
+    attachCombo(learnProject, 'project');
     function applyLearnScope() {
       const v = learnScopeSel.value;
       l.scope = v;
