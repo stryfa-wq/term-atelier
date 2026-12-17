@@ -222,6 +222,28 @@
   }
   applyRailFold();
 
+  // 精简模式（zen）：隐藏侧栏与页头，顶栏强制折成摘要，只留翻译主体。
+  // 入口：侧栏 ⛶ 按钮或 Ctrl/Cmd+Shift+Z；退出：右上角按钮或同一快捷键。状态存本机。
+  function applyZen() {
+    document.body.classList.toggle('zen', localStorage.getItem('ta.zen') === '1');
+  }
+  function toggleZen() {
+    localStorage.setItem('ta.zen', document.body.classList.contains('zen') ? '0' : '1');
+    applyZen();
+    renderView();
+  }
+  const zenToggle = $('#zen-toggle');
+  if (zenToggle) zenToggle.addEventListener('click', toggleZen);
+  const zenExit = $('#zen-exit');
+  if (zenExit) zenExit.addEventListener('click', toggleZen);
+  document.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === 'Z' || e.key === 'z')) {
+      e.preventDefault();
+      toggleZen();
+    }
+  });
+  applyZen();
+
   // ---------------------------------------------------------------- themes
   // 主题档位与配色移植自 astock-platform（浅色/深色/高端/国色 + 自定义），
   // 只改 CSS 变量，不动任何功能；选择存本机 localStorage。
@@ -1180,7 +1202,8 @@
       foldSum.textContent = `${s} → ${d} · ${currentModelLabel()}`;
     }
     function applyFold() {
-      const folded = localStorage.getItem('ta.top_fold') === '1';
+      // 精简模式下强制折成摘要（不覆盖用户自己的 ta.top_fold 偏好）
+      const folded = document.body.classList.contains('zen') || localStorage.getItem('ta.top_fold') === '1';
       foldGroup.style.display = folded ? 'none' : 'inline-flex';
       foldRight.style.display = folded ? 'none' : 'inline-flex';
       foldSum.style.display = folded ? 'inline-flex' : 'none';

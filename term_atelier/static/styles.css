@@ -138,6 +138,16 @@ body.rail-folded .nav a, body.rail-folded .nav-drawer-btn {
 body.rail-folded .nav .nav-idx { font-size: 12px; }
 body.rail-folded .backend-pill { font-size: 0; gap: 0; padding: 5px; }
 body.rail-folded .rail-foot { align-items: center; }
+/* 精简模式：侧栏与页头整体隐藏，顶栏折成摘要（JS 强制），右上角浮出退出钮 */
+body.zen .app { grid-template-columns: 1fr; }
+body.zen .rail { display: none; }
+body.zen .page-head { display: none; }
+body.zen .stage { padding-top: 16px; }
+body.zen .ta-fold-btn { display: none; }
+#zen-exit { position: fixed; top: 12px; right: 16px; z-index: 90; display: none; }
+body.zen #zen-exit { display: inline-flex; }
+.zen-toggle { right: 42px; }
+body.rail-folded .zen-toggle { display: none; }
 .wordmark { display: flex; flex-direction: column; gap: 2px; padding: 0 4px; }
 .wordmark-cn {
   display: flex; align-items: center; gap: 10px;
@@ -549,15 +559,16 @@ details.prompt pre { margin: 0; padding: 0 14px 14px; font-family: var(--mono); 
 /* responsive */
 @media (max-width: 1080px) {
   .app { grid-template-columns: 1fr; }
-  /* 窄屏侧栏本来就是横条，折叠钮收起 */
+  /* 窄屏侧栏变横条：折叠态保持精简——只留印章 + 01/02 + 状态点 + 两个钮 */
   body.rail-folded .app { grid-template-columns: 1fr; }
-  .rail-toggle { display: none; }
-  body.rail-folded .rail { padding: 14px 20px; flex-direction: row; align-items: center; }
-  body.rail-folded .scope, body.rail-folded .rail-history { display: revert; }
-  body.rail-folded .wordmark-cn { font-size: revert; }
-  body.rail-folded .wordmark-en, body.rail-folded .wordmark-sub { display: revert; }
-  body.rail-folded .nav a, body.rail-folded .nav-drawer-btn { width: auto; font-size: revert; padding: 6px 9px; }
-  body.rail-folded .backend-pill { font-size: revert; padding: revert; }
+  .rail-toggle { position: static; }
+  body.rail-folded .rail { padding: 10px 16px; gap: 14px; }
+  body.rail-folded .rail-toggle { position: static; }
+  body.rail-folded .nav { width: auto; flex-direction: row; }
+  body.rail-folded .nav a, body.rail-folded .nav-drawer-btn { width: auto; padding: 6px 10px; }
+  body.rail-folded .backend-pill { padding: 5px; }
+  .zen-toggle { right: auto; }
+  body.rail-folded .zen-toggle { display: inline-block; }
   .rail { position: static; height: auto; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 12px 22px; padding: 14px 20px; border-right: 0; border-bottom: 1px solid var(--line); }
   /* 窄屏横排时渐变描边改横躺 */
   .rail::after { top: auto; left: 0; right: 0; bottom: 0; width: auto; height: 2px;
