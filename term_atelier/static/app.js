@@ -1376,10 +1376,21 @@
       },
     });
     // 语言对与即时翻译共用（同一份 ta.pref_src / ta.pref_dst）
-    const sourceSelect = el('select', { onchange: (e) => { t.source = e.target.value; savePref({ source: t.source }); updatePrefLine(); refreshGlossary(); } }, langOptions(t.source));
-    const targetSelect = el('select', { onchange: (e) => { t.target = e.target.value; savePref({ target: t.target }); updatePrefLine(); refreshGlossary(); } }, langOptions(t.target));
+    const sourceSelect = el('select', { onchange: (e) => { t.source = e.target.value; savePref({ source: t.source }); refreshGlossary(); } }, langOptions(t.source));
+    const targetSelect = el('select', { onchange: (e) => { t.target = e.target.value; savePref({ target: t.target }); refreshGlossary(); } }, langOptions(t.target));
     autosizeSelect(sourceSelect);
     autosizeSelect(targetSelect);
+    // 与即时翻译顶栏同款语言对控件（.pane-lang 24px 胶囊 + →）
+    const langGroup = el('span', { class: 'ta-fold' },
+      el('span', { class: 'pane-lang' }, '源语言', sourceSelect),
+      el('span', { class: 'ta-arrow' }, '→'),
+      el('span', { class: 'pane-lang' }, '目标语言', targetSelect));
+    const swapBtn = el('button', { class: 'btn sm ghost', title: '交换语言', onclick: () => {
+      const tmp = t.source; t.source = t.target; t.target = tmp;
+      savePref({ source: t.source, target: t.target });
+      sourceSelect.value = t.source; targetSelect.value = t.target;
+      refreshGlossary();
+    } }, '⇄ 交换语言');
     const paste = el('textarea', { class: 'input', rows: 10, style: 'font-size:13px;line-height:1.6', placeholder: '或直接粘贴全文（Markdown / 纯文本）' });
     paste.addEventListener('input', () => refresh(false));
     const runBtn = el('button', { class: 'btn primary', disabled: true }, '开始翻译');
@@ -1724,35 +1735,17 @@
       status.textContent = '已开始新文档：上传或粘贴全文后开始。';
       runBtn.disabled = true;
     };
-    activeActions().replaceChildren(runBtn, exportBtn, newDocBtn);
-    const prefLine = el('p', { class: 'small muted', style: 'margin:0' });
-    function updatePrefLine() {
-      const bits = [
-        `${t.source} → ${t.target}`,
-        `范围 ${scopeLabel()}`,
-        `人设 ${t.persona ? '指定' : '自动'}`,
-        `润色原文 ${t.polish ? '开' : '关'}`,
-        `深度校订 ${t.deep !== false ? '开' : '关'}`,
-      ];
-      if (t.domain.trim()) bits.splice(2, 0, `业务域 ${t.domain.trim()}`);
-      prefLine.textContent = `当前：${bits.join(' · ')}（在「01 即时翻译」的翻译偏好中修改）`;
-    }
-    updatePrefLine();
+    activeActions().replaceChildren(newDocBtn, exportBtn, runBtn);
     activeView().replaceChildren(
       el('div', { class: 'card stack' },
         el('div', { class: 'row', style: 'align-items:flex-end;gap:10px;flex-wrap:wrap' },
           el('label', { class: 'field', style: 'flex:1 1 320px' }, el('span', { class: 'lbl', title: '支持 txt / md / docx / pdf / xlsx / pptx / html / csv' }, '上传文档'), fileInput),
           el('p', { class: 'small muted', style: 'margin:0;flex:1 1 260px' }, '设置与即时翻译共用。')),
-        el('div', { class: 'row', style: 'align-items:flex-end;gap:8px;flex-wrap:wrap' },
-          el('label', { class: 'field', style: 'flex:0 1 190px' }, el('span', { class: 'lbl' }, '源语言'), sourceSelect),
-          el('button', { class: 'btn sm ghost', title: '交换语言', style: 'margin-bottom:2px', onclick: () => {
-            const tmp = t.source; t.source = t.target; t.target = tmp;
-            savePref({ source: t.source, target: t.target });
-            sourceSelect.value = t.source; targetSelect.value = t.target;
-            updatePrefLine(); refreshGlossary();
-          } }, '⇄'),
-          el('label', { class: 'field', style: 'flex:0 1 190px' }, el('span', { class: 'lbl' }, '目标语言'), targetSelect)),
-        prefLine,
+        el('div', { class: 'row', style: 'align-items:center;gap:8px;flex-wrap:wrap' },
+          langGroup, swapBtn,
+          el('span', { class: 'spacer' }),
+          el('span', { class: 'tag neutral', title: '当前使用的模型' }, currentModelLabel()),
+          el('span', { class: 'small muted', title: '当前工作范围（产品 · 版本 · 项目）' }, scopeLabel())),
         el('label', { class: 'inline-toggle', title: '带上上一段与全篇术语，保持跨段一致；关闭可省 token' },
           el('input', { type: 'checkbox', checked: contextMode,
             onchange: (e) => { contextMode = e.target.checked; localStorage.setItem('ta.doc_ctx', contextMode ? '1' : '0'); } }),
@@ -1777,7 +1770,6 @@
           t.source = s.source_lang; t.target = s.target_lang;
           savePref({ source: t.source, target: t.target });
           sourceSelect.value = t.source; targetSelect.value = t.target;
-          updatePrefLine();
         }
         chunks = s.chunks.map((c) => c.text);
         chunkStates.length = 0;
