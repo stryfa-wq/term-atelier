@@ -672,12 +672,13 @@
     }));
   }
 
-  function attachCombo(input, kind, onPick) {
+  // optsFn 可传自定义候选源（如业务域建议），默认按 kind 取范围候选。
+  function attachCombo(input, kind, onPick, optsFn) {
     const show = () => {
       if (input._comboSilent) return;
       const q = input.value.trim().toLowerCase();
       // 值为 * 或空时不过滤：表单里 * 表示通用，应看到全部候选而不是空列表。
-      const opts = scopeOptions(kind).filter((o) =>
+      const opts = (optsFn ? optsFn() : scopeOptions(kind)).filter((o) =>
         !q || q === '*' || o.value.toLowerCase().includes(q) || (o.label || '').toLowerCase().includes(q));
       closeCombo();
       if (!opts.length) return;
@@ -1486,10 +1487,8 @@
       el('div', { class: 'prefs-row' },
         el('label', { class: 'pref-field' }, el('span', { class: 'lbl' }, '人设'), personaSelect),
         el('label', { class: 'pref-field' }, el('span', { class: 'lbl' }, '业务域（可选）'),
-          el('input', { class: 'input pref-ctl', style: 'width:180px', placeholder: '如 财务 / 供应链 / 平台', value: t.domain, list: 'domain-suggest',
-            oninput: (e) => { t.domain = e.target.value; refreshModelTag(); } }),
-          el('datalist', { id: 'domain-suggest' },
-            ...domainSuggestions().map((d) => el('option', { value: d })))),
+          el('input', { class: 'input pref-ctl', style: 'width:180px', placeholder: '如 财务 / 供应链 / 平台', value: t.domain,
+            oninput: (e) => { t.domain = e.target.value; refreshModelTag(); } })),
         el('label', { class: 'pref-field' }, el('span', { class: 'lbl' }, '目标地区（禁词）'), countrySelect)
       )
     );
@@ -1498,6 +1497,12 @@
     view.replaceChildren(windowCard);
     autosizeSelect(personaSelect, 26);
     autosizeSelect(countrySelect, 26);
+    // 业务域候选改用自制下拉：跟主题、不加粗（原生 datalist 弹层白底黑字且匹配前缀加粗）
+    const domainInput = $('.prefs-row input.pref-ctl');
+    if (domainInput) {
+      attachCombo(domainInput, 'domain', null,
+        () => domainSuggestions().map((d) => ({ value: d, label: '' })));
+    }
     if (t.result) renderAgentResultInto(answer, t.result);
     if (t.run && t.run.steps && t.run.steps.length) renderStepsInto(trajectory, t.run.steps);
 
