@@ -280,6 +280,7 @@ def create_app(data_dir: Path | None = None, plugin_root: Path | None = None) ->
                 str(payload.get("source_lang") or ""),
                 str(payload.get("target_lang") or ""),
                 str(payload.get("project") or "*"),
+                include_archived=bool(payload.get("include_archived")),
             )
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from exc

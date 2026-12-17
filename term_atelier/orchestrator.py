@@ -366,20 +366,28 @@ class Orchestrator:
         source_lang: str,
         target_lang: str,
         project: str = "*",
+        include_archived: bool = False,
     ) -> tuple[list[Correction], str]:
         """AI 提炼纠错：归纳出「建议改的全局规则」，以待确认状态保存，人工启用才生效。
 
         单次纠错不会动全局——只有重复出现或明显可泛化（格式/礼仪/术语偏好）的
-        模式才会成为提案。演示模式没有模型，直接报错而不是规则回退。
+        模式才会成为提案。提炼过的纠错自动归档（不再注入、不再喂 AI，省 token）；
+        需要重读历史时传 include_archived。演示模式没有模型，直接报错。
         """
-        corrections = [
+        pool = [
             item for item in self.store.list_corrections(
-                brand, version, source_lang, target_lang, status="approved", project=project,
+                brand, version, source_lang, target_lang, project=project,
             )
-            if item.source_span != "*"
+            if item.source_span != "*" and item.origin != "distilled"
         ]
+        active = [item for item in pool if item.status == "approved"]
+        archived = [item for item in pool if item.status == "retired"]
+        corrections = active + (archived if include_archived else [])
         if len(corrections) < 3:
-            raise ValueError("已启用的纠错不足 3 条：先积累几条（修改译文会自动记为纠错），再让 AI 提炼。")
+            raise ValueError(
+                "未归档的纠错不足 3 条：先积累几条（修改译文会自动记为纠错），"
+                "或用「AI 提炼（含归档）」把历史归档也重读一遍。"
+            )
         if self._backend_is_mock():
             raise ValueError("演示模式没有可用模型，无法 AI 提炼；请先在设置里配置后端。")
         existing_rules = [
@@ -426,6 +434,14 @@ class Orchestrator:
         ):
             if stale.source_span == "*" and stale.origin == "distilled":
                 self.store.delete_correction(stale.id)
+        # 读过的纠错归档：不再注入译文、不再进下次提炼输入，避免反复重读浪费 token
+        archived_now = 0
+        for item in sample:
+            if item.status == "approved":
+                self.store.update_correction(
+                    item.id, status="retired", note=f"{(item.note or '').strip()} · 已提炼归档".strip(" ·"),
+                )
+                archived_now += 1
         saved: list[Correction] = []
         for rule, evidence in proposals[:6]:
             entry = self.store.add_correction(Correction(
@@ -437,7 +453,10 @@ class Orchestrator:
             ))
             self.knowledge.index_correction(entry)
             saved.append(entry)
-        return saved, f"从 {len(sample)} 条纠错中提炼出 {len(saved)} 条建议，待人工确认。"
+        return saved, (
+            f"从 {len(sample)} 条纠错提炼出 {len(saved)} 条建议，待人工确认；"
+            f"{archived_now} 条已归档不再重读（要重读点「含归档」）。"
+        )
 
     @staticmethod
     def _distill_rules_payload(corrections: list[Correction], existing_rules: list[str]) -> str:

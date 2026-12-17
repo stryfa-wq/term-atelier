@@ -737,6 +737,72 @@
     });
   }
 
+  // ---- 全局主题化 select 弹层：拦截原生弹窗（白底、加粗、窄小、不跟主题），
+  // 统一换成与 attachCombo 同款的 .combo-pop。个别 select 想保留原生行为加 data-raw-select。
+  function openSelectCombo(sel) {
+    closeCombo();
+    const opts = Array.from(sel.options).map((o) => ({ value: o.value, label: o.textContent.trim() }));
+    if (opts.length < 2) return;
+    const pick = (o) => {
+      closeCombo();
+      if (sel.value !== o.value) {
+        sel.value = o.value;
+        sel.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+    };
+    const pop = el('div', { class: 'combo-pop' });
+    const items = opts.map((o) => el('div', { class: 'combo-opt', role: 'option',
+      onmousedown: (e) => { e.preventDefault(); pick(o); } },
+      el('span', { class: 'v' }, o.label)));
+    pop.append(...items);
+    // dialog 在 top-layer：弹层必须挂进 dialog 才会盖在其内容之上
+    (sel.closest('dialog') || document.body).append(pop);
+    const rect = sel.getBoundingClientRect();
+    pop.style.left = `${Math.max(8, Math.min(rect.left, window.innerWidth - pop.offsetWidth - 8))}px`;
+    pop.style.top = `${rect.bottom + 4}px`;
+    pop.style.minWidth = `${Math.max(rect.width, 170)}px`;
+    const ph = pop.offsetHeight;
+    if (rect.bottom + 4 + ph > window.innerHeight - 8 && rect.top - 4 - ph > 8) {
+      pop.style.top = `${Math.max(8, rect.top - 4 - ph)}px`;
+    }
+    const idx = opts.findIndex((o) => o.value === sel.value);
+    if (idx >= 0) items[idx].classList.add('active');
+    comboPop = { node: pop, items, opts, idx, input: sel, pick };
+    sel._comboOpen = true;
+  }
+  document.addEventListener('pointerdown', (e) => {
+    const sel = e.target instanceof Element ? e.target.closest('select') : null;
+    if (!sel || sel.disabled || sel.multiple || sel.hasAttribute('data-raw-select')) return;
+    const wasOpen = comboPop && comboPop.input === sel;
+    e.preventDefault();
+    sel.focus({ preventScroll: true });
+    if (wasOpen) closeCombo(); else openSelectCombo(sel);
+  }, true);
+  document.addEventListener('keydown', (e) => {
+    const sel = e.target instanceof Element && e.target.tagName === 'SELECT' ? e.target : null;
+    if (!sel || sel.hasAttribute('data-raw-select')) return;
+    if (e.key === 'Escape' && comboPop && comboPop.input === sel) {
+      e.preventDefault(); e.stopPropagation(); closeCombo();
+    } else if (e.key === 'Enter' || e.key === ' ') {
+      if (comboPop && comboPop.input === sel && comboPop.idx >= 0) {
+        e.preventDefault(); comboPop.pick(comboPop.opts[comboPop.idx]);
+      } else if (!comboPop || comboPop.input !== sel) { e.preventDefault(); openSelectCombo(sel); }
+    } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (!comboPop || comboPop.input !== sel) { openSelectCombo(sel); return; }
+      const n = comboPop.items.length;
+      comboPop.idx = (comboPop.idx + (e.key === 'ArrowDown' ? 1 : n - 1) + n) % n;
+      comboPop.items.forEach((it, i) => it.classList.toggle('active', i === comboPop.idx));
+      comboPop.items[comboPop.idx].scrollIntoView({ block: 'nearest' });
+    }
+  });
+  document.addEventListener('focusout', (e) => {
+    if (comboPop && comboPop.input === e.target) {
+      const input = comboPop.input;
+      setTimeout(() => { if (comboPop && comboPop.input === input) closeCombo(); }, 150);
+    }
+  });
+
   // 点面板外任意处关闭 Aa 样式面板（全局只注册一次）。
   // 注意：面板内按钮点击后会重建面板，冒泡到 document 时 target 已脱离 DOM，
   // 这种情况（isConnected=false）属于内部点击，不能关面板。
@@ -2361,22 +2427,31 @@
       renderView();
     }
     activeActions().replaceChildren(
-      el('button', { class: 'btn', title: 'AI 分析纠错，提出全局规则建议（待你确认启用；单次纠错不动全局）', onclick: distillRules }, 'AI 提炼'),
+      el('button', { class: 'btn', 'data-distill': '1', title: 'AI 分析未归档纠错，提出全局规则建议（待你确认启用；读过的自动归档，不再重复喂 AI）', onclick: (e) => distillRules(e, false) }, 'AI 提炼'),
+      el('button', { class: 'btn ghost', 'data-distill': '1', title: '连已归档的历史纠错一起重读提炼（默认只读未归档的，省 token）', onclick: (e) => distillRules(e, true) }, 'AI 提炼（含归档）'),
       el('button', { class: 'btn', title: '把源片段与译法都相同的重复纠错并成一条，拒绝译法合并', onclick: consolidate }, '合并重复'),
       el('button', { class: 'btn primary', onclick: () => openCorrectionModal() }, '新增纠错'),
     );
-    async function distillRules() {
+    async function distillRules(ev, includeArchived) {
+      const btns = [...document.querySelectorAll('[data-distill]')];
+      btns.forEach((b) => { b.disabled = true; });
+      if (ev && ev.currentTarget) ev.currentTarget.textContent = '提炼中…';
       try {
         const res = await api('/api/corrections/distill', {
           method: 'POST',
           body: {
             brand: state.brand, version: state.version, project: state.project,
             source_lang: state.translate.source, target_lang: state.translate.target,
+            include_archived: !!includeArchived,
           },
         });
         toast(res.note || `已生成 ${res.rules.length} 条提案`);
         renderView();
-      } catch (err) { toast(err.message, true); }
+      } catch (err) {
+        toast(err.message, true);
+        btns.forEach((b) => { b.disabled = false; });
+        if (ev && ev.currentTarget) ev.currentTarget.textContent = includeArchived ? 'AI 提炼（含归档）' : 'AI 提炼';
+      }
     }
     // 全局规则（AI 提炼、人工启用）与单次纠错分开管理：单次纠错不动全局
     const rules = c.items.filter((it) => it.source_span === '*');
@@ -2448,14 +2523,16 @@
           el('ul', { class: 'digest-feed' }, activeRules.map((it) => el('li', {},
             el('span', { class: 'digest-good' }, it.accepted),
             el('span', { class: 'digest-meta' }, it.note || ''),
-            el('button', { class: 'btn sm ghost', onclick: () => reviewItem('corrections', it.id, 'retired') }, '停用'))))) : null,
+            el('button', { class: 'btn sm ghost', onclick: () => reviewItem('corrections', it.id, 'retired') }, '停用'),
+            el('button', { class: 'btn sm ghost', onclick: () => deleteItem('corrections', it.id) }, '删除'))))) : null,
         proposals.length ? el('div', {},
           el('p', { class: 'digest-rules-title' }, 'AI 提炼建议（点「启用」才进入全局，忽略即作废）'),
           el('ul', { class: 'digest-feed' }, proposals.map((it) => el('li', {},
             el('span', {}, it.accepted),
             el('span', { class: 'digest-meta' }, it.note || ''),
             el('button', { class: 'btn sm primary', onclick: () => reviewItem('corrections', it.id, 'approved') }, '启用'),
-            el('button', { class: 'btn sm ghost', onclick: () => reviewItem('corrections', it.id, 'retired') }, '忽略'))))) : null) : null,
+            el('button', { class: 'btn sm ghost', onclick: () => reviewItem('corrections', it.id, 'retired') }, '忽略'),
+            el('button', { class: 'btn sm ghost', onclick: () => deleteItem('corrections', it.id) }, '删除'))))) : null) : null,
       raws.length ? el('ul', { class: 'digest-feed' }, raws.slice(0, 6).map((it) => el('li', {},
         el('span', { class: 'digest-src' }, `「${it.source_span}」`),
         (it.rejected || []).length ? el('span', { class: 'digest-bad' }, `别译作 ${(it.rejected || []).join('、')}`) : null,
