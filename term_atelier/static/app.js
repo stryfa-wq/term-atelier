@@ -394,7 +394,7 @@
     const syncPair = () => { t.source = srcSel.value; t.target = dstSel.value; pair.textContent = `${t.source} → ${t.target}`; savePref({ source: t.source, target: t.target }); };
     srcSel.addEventListener('change', syncPair);
     dstSel.addEventListener('change', syncPair);
-    const ta = el('textarea', { class: 'mini-in', placeholder: '粘贴要翻译的内容…（Ctrl+Enter 翻译）' });
+    const ta = el('textarea', { class: 'mini-in', placeholder: '粘贴要翻译的内容（Ctrl+Enter 翻译）' });
     ta.value = t.text || '';
     ta.addEventListener('input', () => { t.text = ta.value; });
     const status = el('span', { class: 'mini-status' }, '就绪');
@@ -405,7 +405,7 @@
       if (!ta.value.trim()) { status.textContent = '先粘贴原文'; return; }
       if (runBtn.disabled) return;
       runBtn.disabled = true; copyBtn.disabled = true;
-      status.textContent = '翻译中…'; ans.textContent = '';
+      status.textContent = '翻译中'; ans.textContent = '';
       t.text = ta.value;
       try {
         const started = await api('/api/agent/translate', {
@@ -501,7 +501,7 @@
       ['zitan', '紫棠', ['#171226', '#201a33', '#9a7bd0', '#e2565c']],
       ['zhushi', '赭石', ['#1a1512', '#241d18', '#d99a5c', '#c05a3f']],
     ] },
-    { label: '自定义', options: [['custom', '自定义…', null]] },
+    { label: '自定义', options: [['custom', '自定义', null]] },
   ];
 
   const LS_FONTS = 'ta_fonts';
@@ -1072,7 +1072,7 @@
   async function distillPersona(button) {
     const t = state.translate;
     const label = button ? button.textContent : '';
-    if (button) { button.disabled = true; button.textContent = '提炼中…（可能要几十秒）'; }
+    if (button) { button.disabled = true; button.textContent = '提炼中（可能要几十秒）'; }
     try {
       const res = await api('/api/personas/distill', {
         method: 'POST',
@@ -1305,7 +1305,7 @@
         if (!f) return;
         fileInput.dataset.name = f.name.replace(/\.[^.]+$/, '');
         sourceFile = f;
-        status.textContent = `正在解析 ${f.name}…`;
+        status.textContent = `正在解析 ${f.name}`;
         try {
           // 后端解析：txt/md/docx/pdf/xlsx/pptx/html/csv；docx/xlsx/pptx 带段落定位，
           // 翻译完可回填原格式导出
@@ -1323,7 +1323,7 @@
         }
       },
     });
-    const paste = el('textarea', { class: 'input', rows: 10, style: 'font-size:13px;line-height:1.6', placeholder: '或直接粘贴全文（Markdown / 纯文本）…' });
+    const paste = el('textarea', { class: 'input', rows: 10, style: 'font-size:13px;line-height:1.6', placeholder: '或直接粘贴全文（Markdown / 纯文本）' });
     paste.addEventListener('input', () => refresh(false));
     const runBtn = el('button', { class: 'btn primary', disabled: true }, '开始翻译');
     const exportBtn = el('button', { class: 'btn', hidden: true,
@@ -1424,7 +1424,7 @@
       const head = el('div', { class: 'doc-chunk-head' },
         el('span', { class: 'doc-chunk-idx' }, `第 ${index + 1}/${total} 段`),
         el('span', { class: `doc-chunk-status ${st.status || 'queued'}` }, st.status === 'done' ? '完成'
-          : st.status === 'running' ? '翻译中…' : st.status === 'error' ? '失败' : '排队中'),
+          : st.status === 'running' ? '翻译中' : st.status === 'error' ? '失败' : '排队中'),
         el('span', { class: 'spacer' }),
         st.steps && st.steps.length
           ? el('span', { class: 'small muted' }, `${st.steps.length} 步`)
@@ -1433,7 +1433,7 @@
         el('p', { class: 'doc-src-text' }, chunks[index] || ''));
       const dst = el('div', { class: 'doc-dst' },
         st.translation ? el('p', { class: 'doc-dst-text' }, st.translation)
-          : el('p', { class: 'small muted' }, st.error ? `失败：${st.error}` : '等待翻译…'));
+          : el('p', { class: 'small muted' }, st.error ? `失败：${st.error}` : '等待翻译'));
       const traj = st.steps && st.steps.length
         ? el('details', { class: 'doc-traj' },
           el('summary', {}, `思考过程（${st.steps.length} 步）`),
@@ -1566,13 +1566,13 @@
       renderChunks();
       summaryBox.hidden = true;
       outWrap.hidden = false;
-      outText.textContent = '翻译中…';
+      outText.textContent = '翻译中';
       saveDocSession();
       setBar(0, chunks.length);
       const out = [];
       let failed = 0;
       for (let i = 0; i < chunks.length; i += 1) {
-        runBtn.textContent = `翻译中 ${i + 1}/${chunks.length}…`;
+        runBtn.textContent = `翻译中 ${i + 1}/${chunks.length}`;
         chunkStates[i] = { status: 'running', steps: [] };
         chunkList.replaceChildren(...chunks.map((_, k) => chunkCard(k, chunks.length, chunkStates[k])));
         const card = chunkList.querySelector(`.doc-chunk[data-index="${i}"]`);
@@ -1586,7 +1586,7 @@
                 (() => { const box = el('div', { class: 'trajectory' }); renderStepsInto(box, steps); return box; })());
               if (old) old.replaceWith(traj); else card.append(traj);
               const st = card.querySelector('.doc-chunk-status');
-              if (st) st.textContent = '翻译中…';
+              if (st) st.textContent = '翻译中';
             }
           });
           chunkStates[i] = { status: 'done', translation: (result && result.translation) || '', steps: chunkStates[i].steps, result };
@@ -1627,7 +1627,7 @@
         toast('当前内容不是上传文档分段，无法回填原格式', true); return;
       }
       exportBtn.disabled = true;
-      exportBtn.textContent = '导出中…';
+      exportBtn.textContent = '导出中';
       try {
         const form = new FormData();
         form.append('file', sourceFile, sourceFile.name);
@@ -1765,7 +1765,7 @@
       window.setTimeout(() => { drawer.hidden = true; mask.hidden = true; }, 240);
     }
     activeActions().replaceChildren();
-    activeView().replaceChildren(el('div', { class: 'empty' }, '加载中…'));
+    activeView().replaceChildren(el('div', { class: 'empty' }, '加载中'));
     try {
       await routes[state.view]();
     } catch (error) {
@@ -1822,7 +1822,7 @@
     };
     const textArea = el('textarea', {
       class: 'input agent-input',
-      placeholder: '粘贴 ERP 技术文档、报错信息或客户群聊内容…\n例如：保存凭证时提示"成本中心未启用"，请联系系统管理员。',
+      placeholder: '粘贴 ERP 技术文档、报错信息或客户群聊内容\n例如：保存凭证时提示"成本中心未启用"，请联系系统管理员。',
       spellcheck: 'false',
       oninput: (e) => { t.text = e.target.value; counter.textContent = `${e.target.value.length} 字符`; queueSaveSession(); },
     }, t.text);
@@ -2037,7 +2037,7 @@
     const runBtn = el('button', {
       id: 'run-agent', class: 'btn primary', disabled: t.busy,
       onclick: () => startAgentRun(t, textArea, trajectory, answer, statusLine, runBtn),
-    }, t.busy ? '运行中…' : '开始智能翻译');
+    }, t.busy ? '运行中' : '开始智能翻译');
 
     const copyBtn = el('button', {
       id: 'copy-translation', class: 'btn sm ghost', disabled: !t.result,
@@ -2048,7 +2048,7 @@
       id: 'teach-correction', class: 'btn sm ghost', disabled: !t.result,
       title: '纠错（Ctrl/Cmd+Shift+T）',
       onclick: () => openTeachModal(t.text, t.result?.translation || '', t),
-    }, '这译法不对…');
+    }, '这译法不对');
 
     const windowCard = el('section', { class: 'card agent-window' },
       el('div', { class: 'card-head' },
@@ -2302,10 +2302,10 @@
     t.text = textArea.value;
     t.busy = true;
     runBtn.disabled = true;
-    runBtn.textContent = '运行中…';
-    statusLine.textContent = '已提交到后台智能体，正在逐步执行…';
+    runBtn.textContent = '运行中';
+    statusLine.textContent = '已提交到后台智能体，正在逐步执行';
     trajectory.replaceChildren();
-    answer.replaceChildren(el('p', { class: 'small muted', style: 'margin:0;padding:10px 2px' }, '翻译中…'));
+    answer.replaceChildren(el('p', { class: 'small muted', style: 'margin:0;padding:10px 2px' }, '翻译中'));
     saveTranslateSession();
     try {
       const started = await api('/api/agent/translate', {
@@ -2497,7 +2497,7 @@
 
     const contentArea = el('textarea', {
       class: 'input', rows: 12,
-      placeholder: '粘贴技术文档、实施手册片段或客户群聊记录…\n\n示例：\n成本中心 = Cost Center\n凭证不要翻译成 Certificate，应翻译成 Voucher',
+      placeholder: '粘贴技术文档、实施手册片段或客户群聊记录\n\n示例：\n成本中心 = Cost Center\n凭证不要翻译成 Certificate，应翻译成 Voucher',
       oninput: (e) => { l.content = e.target.value; },
     }, l.content);
 
@@ -2510,7 +2510,7 @@
       if (!file) return;
       if (file.size > 8 * 1024 * 1024) { toast('文件超过 8 MB，请截取需要的片段再导入', true); return; }
       try {
-        toast(`正在解析 ${file.name}…`);
+        toast(`正在解析 ${file.name}`);
         const parsed = await uploadDocument(file);
         contentArea.value = parsed.text || '';
         l.content = contentArea.value;
@@ -2660,7 +2660,7 @@
         l.title = titleInput.value.trim() || '未命名文档';
         l.busy = true;
         learnBtn.disabled = true;
-        learnBtn.textContent = '正在抽取候选…';
+        learnBtn.textContent = '正在抽取候选';
         try {
           l.report = await api('/api/learn', {
             method: 'POST',
@@ -2682,7 +2682,7 @@
           renderView();
         }
       },
-    }, l.busy ? '正在抽取候选…' : '开始学习');
+    }, l.busy ? '正在抽取候选' : '开始学习');
 
     const exampleSelect = el('select', {
       class: 'input',
@@ -2695,7 +2695,7 @@
           toast(`已载入示例 ${found.name}`);
         }
       },
-    }, el('option', { value: '' }, '载入一段示例…'), examples.map((item) => el('option', { value: item.name }, item.name)));
+    }, el('option', { value: '' }, '载入一段示例'), examples.map((item) => el('option', { value: item.name }, item.name)));
 
     view.replaceChildren(
       el('section', { class: 'card' },
@@ -2803,7 +2803,7 @@
             el('button', { class: 'btn sm ghost', onclick: () => reviewItem('corrections', item.id, 'retired') }, '忽略'),
           )
         )))
-      )) : emptyBlock('没有待审核的纠错', '在翻译页点“这译法不对…”，或在文档里写“不要翻译成…应该翻译成…”。');
+      )) : emptyBlock('没有待审核的纠错', '在翻译页点“这译法不对”，或在文档里写“不要翻译成 X，应该翻译成 Y”。');
     }
     return el('section', { class: 'card' },
       el('div', { class: 'card-head' },
@@ -3094,7 +3094,7 @@
     async function distillRules(ev, includeArchived) {
       const btns = [...document.querySelectorAll('[data-distill]')];
       btns.forEach((b) => { b.disabled = true; });
-      if (ev && ev.currentTarget) ev.currentTarget.textContent = '提炼中…';
+      if (ev && ev.currentTarget) ev.currentTarget.textContent = '提炼中';
       try {
         const res = await api('/api/corrections/distill', {
           method: 'POST',
@@ -3178,7 +3178,7 @@
           el('button', { class: 'btn sm ghost', onclick: () => deleteItem('corrections', item.id) }, '删除'),
         )
       )))
-    )) : emptyBlock('还没有纠错记忆', '点右上角“新增纠错”，或在翻译页对译文点“这译法不对…”。');
+    )) : emptyBlock('还没有纠错记忆', '点右上角“新增纠错”，或在翻译页对译文点“这译法不对”。');
     const groups = new Map();
     raws.forEach((it) => {
       const key = `${it.source_lang}→${it.target_lang}|${it.source_span}|${it.accepted}`;
@@ -3835,7 +3835,7 @@
                 } }, '设为当前'),
             el('button', { class: 'btn sm ghost', onclick: () => openModelEditor(m, reload) }, '编辑'),
             el('button', { class: 'btn sm ghost', onclick: async () => {
-              toast('正在测试连接…');
+              toast('正在测试连接');
               try { const r = await api(`/api/models/${encodeURIComponent(m.id)}/test`, { method: 'POST' }); toast(r.message); }
               catch (error) { toast(error.message, true); }
             } }, '测试'),
@@ -3963,7 +3963,7 @@
       api_key: el('input', { class: 'input', type: 'password', value: b.api_key, placeholder: '本地服务可留空', autocomplete: 'off' }),
       model: el('input', { class: 'input', value: b.model, placeholder: 'qwen2.5:14b' }),
       cloud_base_url: el('input', { class: 'input', value: b.cloud_base_url || 'https://api.deepseek.com/v1' }),
-      cloud_api_key: el('input', { class: 'input', type: 'password', value: b.cloud_api_key || '', placeholder: 'sk-…（保存在本机 data/config.json）', autocomplete: 'off' }),
+      cloud_api_key: el('input', { class: 'input', type: 'password', value: b.cloud_api_key || '', placeholder: 'sk-xxxxxxxx（保存在本机 data/config.json）', autocomplete: 'off' }),
       cloud_model: el('input', { class: 'input', value: b.cloud_model || 'deepseek-chat' }),
       temperature: el('input', { class: 'input', type: 'number', step: '0.1', min: '0', max: '2', value: b.temperature }),
       timeout: el('input', { class: 'input', type: 'number', step: '1', min: '5', value: b.timeout }),
@@ -4001,7 +4001,7 @@
     const testResult = el('p', { class: 'small muted', style: 'margin:0' }, '保存后可测试连接。');
     const testBtn = el('button', {
       class: 'btn', onclick: async () => {
-        testResult.textContent = '正在连接…';
+        testResult.textContent = '正在连接';
         try {
           const result = await api('/api/settings/test', {
             method: 'POST',
@@ -4020,7 +4020,7 @@
         }
       },
     }, '测试连接');
-    const statusBox = el('div', { class: 'status-box small', id: 'backend-status' }, '正在探测本机端点…');
+    const statusBox = el('div', { class: 'status-box small', id: 'backend-status' }, '正在探测本机端点');
     async function refreshStatus() {
       try {
         const s = await api('/api/backend/status');
@@ -4067,7 +4067,7 @@
         };
         try {
           await api('/api/settings', { method: 'PUT', body });
-          toast('设置已保存并生效，正在重新探测本机端点…');
+          toast('设置已保存并生效，正在重新探测本机端点');
           await refreshOverview();
           await refreshStatus();
           renderView();
@@ -4170,7 +4170,7 @@
     } catch (_) { /* status optional */ }
     const countsText = `已建索引：术语 ${knowledgeCounts.term || 0} · 纠错 ${knowledgeCounts.correction || 0} · 历史 ${knowledgeCounts.history || 0}`;
     const embTestBtn = el('button', { class: 'btn', onclick: async () => {
-      embTestResult.textContent = '正在测试…';
+      embTestResult.textContent = '正在测试';
       try {
         const probe = await api('/api/embeddings/test', { method: 'POST' });
         embTestResult.textContent = probe.ok ? `连通，向量维度 ${probe.dimension}` : `失败：${probe.error}`;
@@ -4178,7 +4178,7 @@
     } }, '测试连接');
     const reindexBtn = el('button', { class: 'btn', onclick: async () => {
       reindexBtn.disabled = true;
-      reindexResult.textContent = '正在重建（逐条向量化，术语多时要等一会）…';
+      reindexResult.textContent = '正在重建（逐条向量化，术语多时需稍候）';
       try {
         const out = await api('/api/knowledge/reindex', { method: 'POST' });
         reindexResult.textContent = out.ok
@@ -4260,7 +4260,7 @@
       el('div', { class: 'stack' },
         el('div', { class: 'row', style: 'align-items:center' },
           el('label', { class: 'field', style: 'flex:0 0 260px' }, el('span', { class: 'lbl' }, '主题'), themeSelect),
-          el('button', { class: 'btn sm ghost', onclick: () => openCustomThemeModal() }, '自定义…'),
+          el('button', { class: 'btn sm ghost', onclick: () => openCustomThemeModal() }, '自定义'),
           el('button', { class: 'btn sm ghost', onclick: () => { localStorage.removeItem(LS_CUSTOM); applyTheme('paper'); toast('已恢复默认主题'); } }, '恢复默认')),
         el('div', { class: 'row', style: 'align-items:center' },
           ...Object.entries(SCRIPT_FONTS).map(([key, meta]) => el('label', { class: 'field', style: 'flex:1 1 230px' },
@@ -4465,7 +4465,7 @@
             el('p', { class: 'card-sub' }, '本地端点自动探测结果')),
           el('button', {
             class: 'btn sm', onclick: async () => {
-              statusBox.textContent = '正在重新探测…';
+              statusBox.textContent = '正在重新探测';
               try { await api('/api/backend/refresh', { method: 'POST' }); await refreshStatus(); toast('已重新探测本机端点'); }
               catch (error) { toast(error.message, true); }
             },
