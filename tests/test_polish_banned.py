@@ -7,6 +7,8 @@ import time
 from term_atelier.agent import AgentRunner
 from term_atelier.guards import banned_word_guard, run_guards
 from term_atelier.models import AgentTranslateRequest, TranslationRequest
+from pathlib import Path
+
 from term_atelier.plugins import PluginBanned
 
 
@@ -63,3 +65,42 @@ def test_polish_step_in_agent_run(orchestrator, fake_backend):
     kinds = [step.kind for step in run.steps]
     assert "polish" in kinds
     assert run.result is not None and run.result.polished_source
+
+
+def test_polish_style_reaches_prompt(orchestrator, fake_backend):
+    fake_backend.calls.clear()
+    orchestrator.translate(TranslationRequest(
+        text="各位，凭证没过，看下哈", brand="kingdee_cloud_star", version="v8",
+        polish=True, polish_style="group_chat",
+    ))
+    system = fake_backend.calls[0][0]["content"]
+    assert "group chat message" in system
+    # No explicit style -> the settings default (email).
+    fake_backend.calls.clear()
+    orchestrator.translate(TranslationRequest(
+        text="凭证没过，请看看", brand="kingdee_cloud_star", version="v8", polish=True,
+    ))
+    assert "customer-facing email" in fake_backend.calls[0][0]["content"]
+
+
+def test_polish_styles_settings_roundtrip(tmp_path: Path):
+    import shutil
+    from fastapi.testclient import TestClient
+    from term_atelier.web import create_app
+
+    plugin_root = tmp_path / "plugins"
+    shutil.copytree(Path(__file__).resolve().parent.parent / "plugins", plugin_root)
+    client = TestClient(create_app(tmp_path / "data", plugin_root))
+    body = {
+        "polish": {
+            "default_style": "standup",
+            "styles": [
+                {"key": "standup", "label": "站会", "instruction": "Daily standup update: done / next / blockers, one line each."},
+            ],
+        }
+    }
+    saved = client.put("/api/settings", json=body)
+    assert saved.status_code == 200
+    got = client.get("/api/settings").json()["config"]["polish"]
+    assert got["default_style"] == "standup"
+    assert got["styles"][0]["label"] == "站会"

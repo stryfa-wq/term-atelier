@@ -169,8 +169,12 @@ Rules:
 - Output ONLY the rewritten text, no explanations, no quotes."""
 
 
-def build_polish_messages(*, text: str, source_lang: str, persona=None) -> list[dict[str, str]]:
+def build_polish_messages(
+    *, text: str, source_lang: str, persona=None, style_instruction: str = ""
+) -> list[dict[str, str]]:
     system = POLISH_SYSTEM_PROMPT
+    if style_instruction:
+        system += f"\n\nScenario: {style_instruction.strip()}"
     if persona is not None and persona.system_prompt:
         system += f"\n\nVoice to follow: {persona.system_prompt.strip()[:400]}"
     return [

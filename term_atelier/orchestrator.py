@@ -288,9 +288,15 @@ class Orchestrator:
         persona = self._resolve_persona(
             request, lang_pair(request.source_lang, request.target_lang)
         )
+        style_key = (request.polish_style or "").strip() or self.config.polish.default_style
+        style_instruction = next(
+            (st.instruction or st.label for st in self.config.polish.styles if st.key == style_key),
+            "",
+        )
         polished = self.backend.complete(
             build_polish_messages(
-                text=request.text, source_lang=request.source_lang, persona=persona
+                text=request.text, source_lang=request.source_lang, persona=persona,
+                style_instruction=style_instruction,
             ),
             source_text=request.text, target_lang=request.source_lang,
             source_lang=request.source_lang, term_hits=[], memory_hits=[],

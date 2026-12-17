@@ -90,6 +90,46 @@ class Document(_Base):
     created_at: str = ""
 
 
+class PolishStyle(_Base):
+    """A named pre-translation polishing scenario (email / chat / ...)."""
+
+    key: str = Field(min_length=1)
+    label: str = ""
+    instruction: str = ""
+
+
+def _default_polish_styles() -> list["PolishStyle"]:
+    return [
+        PolishStyle(key="email", label="邮件", instruction=(
+            "This is a customer-facing email: open with a proper greeting, use "
+            "complete sentences, close with a courteous sign-off; professional, no slang."
+        )),
+        PolishStyle(key="work_chat", label="工作聊天", instruction=(
+            "This is an internal work chat message: get to the point in one or two "
+            "short sentences, friendly professional tone, skip formal greetings."
+        )),
+        PolishStyle(key="private_chat", label="私聊", instruction=(
+            "This is a one-to-one message to a colleague: casual and direct, short, "
+            "still exact about numbers, codes and menu paths."
+        )),
+        PolishStyle(key="group_chat", label="群聊", instruction=(
+            "This is a group chat message: address the group briefly, keep it short "
+            "and skimmable, no long greetings; say who it concerns when clear."
+        )),
+        PolishStyle(key="announcement", label="公告通知", instruction=(
+            "This is an announcement or notice: neutral, polite broadcast tone, "
+            "structured, no personal asides."
+        )),
+    ]
+
+
+class PolishSettings(_Base):
+    """Which polishing scenario 「先润色原文」 applies by default."""
+
+    default_style: str = "email"
+    styles: list[PolishStyle] = Field(default_factory=_default_polish_styles)
+
+
 class TranslationRequest(_Base):
     text: str = Field(min_length=1)
     source_lang: str = Field(default="zh", min_length=2)
@@ -101,6 +141,9 @@ class TranslationRequest(_Base):
     show_prompt: bool = False
     # Pre-polish the source (politeness/clarity) before translating.
     polish: bool = False
+    # Which polishing scenario to use (email/work_chat/private_chat/group_chat/
+    # announcement or a custom key from settings); empty = settings default.
+    polish_style: str | None = None
     # Target country for locale-specific banned-word checks (US/DE/JP/...).
     country: str | None = None
 
@@ -371,4 +414,5 @@ class AppConfig(_Base):
     files: FileSettings = Field(default_factory=FileSettings)
     embedding: EmbeddingSettings = Field(default_factory=EmbeddingSettings)
     retrieval: RetrievalSettings = Field(default_factory=RetrievalSettings)
+    polish: PolishSettings = Field(default_factory=PolishSettings)
     enabled_plugins: list[str] | None = None

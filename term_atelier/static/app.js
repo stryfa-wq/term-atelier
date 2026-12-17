@@ -29,7 +29,7 @@
     translate: {
       source: 'zh', target: 'en', domain: '', persona: '',
       text: '', result: null, busy: false, deep: true, run: null,
-      polish: false, country: '',
+      polish: false, polish_style: '', country: '',
     },
     history: { q: '', editedOnly: false, limit: 50, items: [], total: 0 },
     learn: {
@@ -610,7 +610,15 @@
 
     const counter = el('span', { class: 'small muted' }, `${t.text.length} 字符`);
     const deepToggle = el('input', { type: 'checkbox', checked: t.deep !== false, onchange: (e) => { t.deep = e.target.checked; } });
-    const polishToggle = el('input', { type: 'checkbox', checked: !!t.polish, onchange: (e) => { t.polish = e.target.checked; } });
+    const polishStyleSelect = el('select', { class: 'input', onchange: (e) => { t.polish_style = e.target.value; } },
+      el('option', { value: '', selected: !t.polish_style }, '默认（见设置）'),
+      (state.polishStyles || []).map((st) => el('option', {
+        value: st.key, selected: st.key === t.polish_style, title: st.instruction || '',
+      }, st.label || st.key)));
+    const polishStyleWrap = el('label', { class: 'field', style: `flex:0 0 150px${t.polish ? '' : ';display:none'}` },
+      el('span', { class: 'lbl' }, '润色场景'), polishStyleSelect);
+    const polishToggle = el('input', { type: 'checkbox', checked: !!t.polish,
+      onchange: (e) => { t.polish = e.target.checked; polishStyleWrap.style.display = t.polish ? '' : 'none'; } });
 
     const trajectory = el('div', { class: 'trajectory', id: 'trajectory' });
     const answer = el('div', { class: 'agent-answer', id: 'agent-answer' });
@@ -640,6 +648,7 @@
         el('div', { class: 'row row-tight' },
           el('label', { class: 'inline-toggle' }, deepToggle, '深度思考（多轮自校订）'),
           el('label', { class: 'inline-toggle', title: '翻译前先用原文语言把工单写得更礼貌清晰（加问候/谢谢、修错别字），意思和编号不变' }, polishToggle, '先润色原文'),
+          polishStyleWrap,
           el('button', {
             class: 'btn sm ghost', title: '交换语言', onclick: () => {
               const tmp = t.source; t.source = t.target; t.target = tmp;
@@ -693,6 +702,17 @@
     );
 
     // Target countries come from enabled plugins' locale packs.
+    if (!state.polishStyles) {
+      try {
+        const st = await api('/api/settings');
+        state.polishStyles = ((st.config || {}).polish || {}).styles || [];
+      } catch (_) { state.polishStyles = []; }
+    }
+    polishStyleSelect.replaceChildren(
+      el('option', { value: '', selected: !t.polish_style }, '默认（见设置）'),
+      ...(state.polishStyles || []).map((st) => el('option', {
+        value: st.key, selected: st.key === t.polish_style, title: st.instruction || '',
+      }, st.label || st.key)));
     let countryOptions = [];
     try {
       const pluginList = await api('/api/plugins');
@@ -815,7 +835,8 @@
           brand: state.brand, version: state.version,
           domain: t.domain.trim() || null,
           persona_id: t.persona || null,
-          polish: !!t.polish, country: t.country || null,
+          polish: !!t.polish, polish_style: t.polish ? (t.polish_style || null) : null,
+          country: t.country || null,
           deep: t.deep !== false, max_rounds: 2, show_prompt: false,
         },
       });
@@ -2397,10 +2418,72 @@
         el('div', { class: 'row row-tight', style: 'align-items:center' }, retrievalSaveBtn),
       ));
 
+    // ---- 润色场景（先润色原文用的场景类型）----
+    const polishCfg = cfg.polish || { default_style: 'email', styles: [] };
+    const polishList = el('div', { class: 'stack', style: 'gap:8px' });
+    const polishRows = [];
+    const polishDefault = el('select', { class: 'input' });
+    function refreshPolishDefault() {
+      const keys = polishRows.map((row) => row.key.value.trim()).filter(Boolean);
+      const cur = polishDefault.value || polishCfg.default_style;
+      polishDefault.replaceChildren(...keys.map((k) => el('option', { value: k, selected: k === cur }, k)));
+    }
+    function polishRow(st) {
+      const key = el('input', { class: 'input', value: st.key || '', placeholder: 'key（英文小写）' });
+      const label = el('input', { class: 'input', value: st.label || '', placeholder: '显示名' });
+      const instruction = el('input', { class: 'input', value: st.instruction || '',
+        placeholder: '场景要求（喂给模型的指令，如：客户邮件要有问候和署名）' });
+      const row = { key, label, instruction };
+      const del = el('button', { class: 'btn sm ghost' }, '删除');
+      del.onclick = () => { const i = polishRows.indexOf(row); if (i >= 0) polishRows.splice(i, 1); wrap.remove(); refreshPolishDefault(); };
+      const wrap = el('div', { class: 'row', style: 'align-items:flex-end;margin:0' },
+        el('label', { class: 'field', style: 'flex:0 0 130px' }, el('span', { class: 'lbl' }, 'Key'), key),
+        el('label', { class: 'field', style: 'flex:0 0 110px' }, el('span', { class: 'lbl' }, '名称'), label),
+        el('label', { class: 'field', style: 'flex:1 1 320px' }, el('span', { class: 'lbl' }, '场景要求'), instruction),
+        del);
+      key.oninput = refreshPolishDefault;
+      polishRows.push(row);
+      polishList.append(wrap);
+      return row;
+    }
+    (polishCfg.styles || []).forEach(polishRow);
+    refreshPolishDefault();
+    const addPolishBtn = el('button', { class: 'btn sm ghost' }, '＋ 新增场景');
+    addPolishBtn.onclick = () => { polishRow({}); refreshPolishDefault(); };
+    const savePolishBtn = el('button', { class: 'btn sm primary' }, '保存润色场景');
+    savePolishBtn.onclick = async () => {
+      const styles = polishRows
+        .map((row) => ({
+          key: row.key.value.trim(),
+          label: row.label.value.trim() || row.key.value.trim(),
+          instruction: row.instruction.value.trim(),
+        }))
+        .filter((st) => st.key);
+      if (!styles.length) { toast('至少保留一个场景', true); return; }
+      try {
+        await api('/api/settings', { method: 'PUT', body: {
+          polish: { default_style: polishDefault.value || styles[0].key, styles },
+        } });
+        state.polishStyles = null;  // force home selector to reload
+        toast('润色场景已保存，翻译页勾选「先润色原文」即可选');
+      } catch (error) { toast(error.message, true); }
+    };
+    const polishCard = el('section', { class: 'card' },
+      el('div', { class: 'card-head' }, el('div', {},
+        el('h2', { class: 'card-title' }, '润色场景（先润色原文）'),
+        el('p', { class: 'card-sub' }, '翻译页勾选「先润色原文」后，按这里的场景要求先把原文写得更得体：邮件要有问候署名、工作聊天开门见山、私聊口语简短、群聊照顾全组、公告中性结构化。可增删场景或改写要求，编号/错误码/菜单路径任何场景都原样保留。'))),
+      el('div', { class: 'stack' },
+        polishList,
+        el('div', { class: 'row row-tight', style: 'align-items:center' },
+          addPolishBtn,
+          el('label', { class: 'field', style: 'flex:0 0 180px;margin-left:auto' }, el('span', { class: 'lbl' }, '默认场景'), polishDefault),
+          savePolishBtn)));
+
     activeView().replaceChildren(
       modelsCard,
       taskCard,
       knowledgeCard,
+      polishCard,
       el('section', { class: 'card' },
         el('div', { class: 'card-head' }, el('div', {}, el('h2', { class: 'card-title' }, '推理后端'),
           el('p', { class: 'card-sub' }, '所有引擎都走 OpenAI 兼容协议：Ollama 默认 http://localhost:11434/v1，llama.cpp server 默认 http://localhost:8080/v1，vLLM 默认 http://localhost:8000/v1。'))),
