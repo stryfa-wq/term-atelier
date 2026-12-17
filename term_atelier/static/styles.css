@@ -937,6 +937,12 @@ textarea.agent-input::placeholder { font-size: 12.5px; line-height: 1.7; color: 
 .drawer-tabs a.active { color: var(--teal-ink); border-bottom-color: var(--seal); font-weight: 600; }
 .drawer-tabs .nav-badge { margin-left: 6px; }
 .drawer-body { flex: 1; overflow-y: auto; padding: 20px 26px 40px; }
+/* 抽屉（设置/历史/术语表…）打开时锁定主页：滚抽屉时主页不再跟着动 */
+body.drawer-open { overflow: hidden; }
+/* 所有内层滚动区：滚到边界不再串扰外层与主页（滚动行为全站统一） */
+#rail-history-list, .drawer-body, .modal-body, .table-wrap, .doc-chunks, .trajectory,
+.digest-feed, .combo-pop, .doc-src-text, .doc-modal-text, .pane-body .output,
+details.prompt pre, .mini-answer, .rail { overscroll-behavior: contain; }
 @media (max-width: 900px) { .drawer { width: 100vw; } }
 
 /* ---------------- rail: recent conversations ---------------- */

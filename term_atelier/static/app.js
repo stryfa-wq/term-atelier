@@ -1697,7 +1697,7 @@
         el('div', { class: 'row', style: 'gap:8px;align-items:center;flex-wrap:wrap' }, resultMeta, viewBtn, copyBtn, retryBtn),
         traj);
     }
-    function openChunkModal(index) {
+    function chunkModalView(index) {
       const st = chunkStates[index] || {};
       const label = st.status === 'done' ? '完成'
         : st.status === 'running' ? '翻译中' : st.status === 'error' ? '失败' : '排队中';
@@ -1719,14 +1719,44 @@
         renderStepsInto(traj, st.steps);
         body.append(el('p', { class: 'lbl', style: 'margin:0' }, `思考过程（${st.steps.length} 步）`), traj);
       }
-      openModal({
-        title: `第 ${index + 1}/${chunks.length} 段 · ${label}`,
-        size: 'wide', body,
+      return {
+        title: `第 ${index + 1}/${chunks.length} 段 · ${label}`, body,
         actions: st.translation ? [{ label: '复制译文', class: 'primary', onClick: () => {
           $('#modal').close();
           copyText(st.translation, `已复制第 ${index + 1} 段译文`);
         } }] : [],
-      });
+      };
+    }
+    function openChunkModal(index) {
+      const dialog = $('#modal');
+      const sigOf = () => {
+        const st = chunkStates[index] || {};
+        return `${st.status || ''}|${(st.steps || []).length}|${(st.translation || '').length}|${st.error || ''}`;
+      };
+      const paint = () => {
+        const view = chunkModalView(index);
+        openModal({ ...view, size: 'wide' });
+        // 弹窗打开期间跟着翻译进度刷新：中途打开也能看到译文与思考过程长出来
+        let lastSig = sigOf();
+        clearInterval(paint._timer);
+        paint._timer = setInterval(() => {
+          if (!dialog.open) { clearInterval(paint._timer); return; }
+          const sig = sigOf();
+          if (sig === lastSig) return;
+          lastSig = sig;
+          const v = chunkModalView(index);
+          $('#modal-title').textContent = v.title;
+          $('#modal-body').replaceChildren(v.body);
+          const foot = $('#modal-foot');
+          foot.replaceChildren();
+          for (const action of v.actions) {
+            foot.append(el('button', { type: 'button', class: `btn ${action.class || ''}`, onclick: action.onClick }, action.label));
+          }
+          foot.append(el('button', { type: 'button', class: 'btn ghost', onclick: () => dialog.close() }, '取消'));
+        }, 500);
+        dialog.addEventListener('close', () => clearInterval(paint._timer), { once: true });
+      };
+      paint();
     }
 
     function renderChunks() {
@@ -2202,9 +2232,12 @@
     if (open) {
       drawer.hidden = false;
       mask.hidden = false;
+      // 抽屉打开时锁定主页滚动：滚抽屉/抽屉内列表时主页不再跟着动
+      document.body.classList.add('drawer-open');
       requestAnimationFrame(() => drawer.classList.add('open'));
     } else {
       drawer.classList.remove('open');
+      document.body.classList.remove('drawer-open');
       window.setTimeout(() => { drawer.hidden = true; mask.hidden = true; }, 240);
     }
     activeActions().replaceChildren();
