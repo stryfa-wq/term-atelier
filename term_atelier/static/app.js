@@ -237,11 +237,20 @@
       state.overview = await api('/api/overview');
       fillScopeDatalists();
       const backend = state.overview.backend;
+      const routing = state.overview.backend_status || {};
       const pill = $('#backend-pill');
       pill.classList.remove('live', 'demo', 'error');
-      if (backend.backend === 'mock') {
+      if (backend.backend === 'mock' || routing.mock) {
         pill.classList.add('demo');
         $('#backend-label').textContent = '演示模式（离线）';
+      } else if (routing.active_model) {
+        pill.classList.add('live');
+        $('#backend-label').textContent = `已选 ${routing.active_model.name || routing.active_model.model} · ${routing.active_model.model}`;
+      } else if (backend.backend === 'auto' || routing.mode === 'auto') {
+        pill.classList.add('live');
+        $('#backend-label').textContent = routing.local?.reachable
+          ? `自动路由 · 探测到 ${routing.local.model || routing.local.base_url}`
+          : '自动路由 · 未探测到本机端点';
       } else {
         pill.classList.add('live');
         $('#backend-label').textContent = `已配置 · ${backend.model}`;

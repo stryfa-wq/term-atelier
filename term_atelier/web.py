@@ -107,10 +107,20 @@ def create_app(data_dir: Path | None = None, plugin_root: Path | None = None) ->
         plugins = state.plugin_manager().all()
         scopes = set(state.store.list_scopes())
         scopes.add((state.config.default_brand, state.config.default_version))
+        # Live routing view for the rail pill: which model will actually be
+        # used (hand-picked profile, auto-detected local endpoint, or default).
+        backend_status: dict[str, Any] | None = None
+        status_fn = getattr(state.agent.orchestrator.backend, "status", None)
+        if callable(status_fn):
+            try:
+                backend_status = status_fn()
+            except Exception:  # noqa: BLE001 - status is best-effort
+                backend_status = None
         return {
             "default_brand": state.config.default_brand,
             "default_version": state.config.default_version,
             "backend": state.config.backend.model_dump(mode="json"),
+            "backend_status": backend_status,
             "brands": sorted({brand for brand, _ in scopes}),
             "scopes": [
                 {"brand": brand, "version": version} for brand, version in sorted(scopes)
