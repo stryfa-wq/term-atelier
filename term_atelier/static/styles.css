@@ -355,8 +355,8 @@ select.pref-ctl, input.pref-ctl { height: 24px; padding: 0 8px; font-size: 12px;
 select.pref-ctl option { font-weight: 400; font-size: 12px; }
 select.pref-ctl:hover, input.pref-ctl:hover { border-color: color-mix(in srgb, var(--teal) 55%, var(--line-2));
   box-shadow: 0 2px 6px color-mix(in srgb, var(--ink) 10%, transparent); }
-select.pref-ctl:focus, input.pref-ctl:focus { border-color: var(--teal);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--teal) 16%, transparent); }
+select.pref-ctl:focus, input.pref-ctl:focus { border-color: var(--teal); outline: none;
+  box-shadow: 0 1px 3px color-mix(in srgb, var(--teal) 22%, transparent); }
 .row { display: flex; gap: 12px; flex-wrap: wrap; }
 .row > * { flex: 1 1 140px; }
 .row-tight > * { flex: 0 0 auto; }
