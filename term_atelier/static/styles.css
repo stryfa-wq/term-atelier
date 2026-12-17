@@ -598,6 +598,9 @@ details.prompt pre { margin: 0; padding: 0 14px 14px; font-family: var(--mono); 
 .toast.err { background: var(--seal); }
 .modal { border: 0; padding: 0; background: transparent; max-width: min(680px, 94vw); width: 100%; }
 .modal.wide { max-width: min(1400px, 97vw); }
+/* 表单类弹窗：比默认宽一档，长文本看得开 */
+.modal.mid { max-width: min(920px, 94vw); }
+.modal .input, .modal textarea.input, .modal select.input { font-size: 12px; }
 .modal.wide .modal-card { max-height: 94vh; }
 .modal.wide .modal-body { min-height: 62vh; }
 .modal::backdrop { background: color-mix(in srgb, var(--ink) 42%, transparent); backdrop-filter: blur(2px); }

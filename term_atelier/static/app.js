@@ -261,6 +261,7 @@
   function openModal({ title, body, actions = [], onMount, size }) {
     const dialog = $('#modal');
     dialog.classList.toggle('wide', size === 'wide');
+    dialog.classList.toggle('mid', size === 'mid');
     $('#modal-title').textContent = title;
     const bodyNode = $('#modal-body');
     const footNode = $('#modal-foot');
@@ -2346,13 +2347,13 @@
     const scope = scopeFields(item);
     const fields = {
       scopeSel: scope.scopeSel, brand: scope.brand, version: scope.version, project: scope.project,
-      source_span: el('input', { class: 'input', value: preset.source_span ?? item?.source_span ?? '' }),
-      accepted: el('input', { class: 'input', value: item?.accepted || '' }),
-      rejected: el('input', { class: 'input', value: (item?.rejected || []).join('；'), placeholder: '多个用分号分隔' }),
+      source_span: el('textarea', { class: 'input', rows: 3, style: 'min-height:64px', value: preset.source_span ?? item?.source_span ?? '' }),
+      accepted: el('textarea', { class: 'input', rows: 3, style: 'min-height:64px', value: item?.accepted || '' }),
+      rejected: el('textarea', { class: 'input', rows: 2, style: 'min-height:44px', value: (item?.rejected || []).join('；'), placeholder: '多个用分号分隔' }),
       source_lang: el('select', { class: 'input' }, langOptions(item?.source_lang || 'zh')),
       target_lang: el('select', { class: 'input' }, langOptions(item?.target_lang || 'en')),
       domain: el('input', { class: 'input', value: item?.domain || '', placeholder: '可选' }),
-      note: el('input', { class: 'input', value: item?.note || '', placeholder: '为什么这样译' }),
+      note: el('textarea', { class: 'input', rows: 2, style: 'min-height:44px', value: item?.note || '', placeholder: '为什么这样译' }),
       status: el('select', { class: 'input' },
         Object.entries(CORR_LABEL).map(([key, label]) => el('option', { value: key, selected: (preset.status ?? item?.status ?? 'approved') === key }, label))),
     };
@@ -2385,6 +2386,7 @@
     const { form, fields } = correctionForm(item, preset);
     openModal({
       title: item ? '编辑纠错记忆' : (preset.source_span === '*' ? '新增全局规则' : '新增纠错记忆'),
+      size: 'mid',
       body: form,
       actions: [{
         label: item ? '保存' : '添加', class: 'primary',
