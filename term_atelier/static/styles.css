@@ -143,9 +143,8 @@ body.rail-folded .rail-foot { align-items: center; }
 body.zen .app { grid-template-columns: 1fr; }
 body.zen .rail { display: none; }
 body.zen .page-head { display: none; }
-body.zen .stage { padding-top: 16px; }
+body.zen .stage { padding-top: 48px; }
 body.zen .ta-fold-btn { display: none; }
-body.zen .agent-topline { padding-left: 52px; }
 #zen-exit {
   display: none; position: fixed; top: 10px; left: 12px; z-index: 90;
   width: 28px; height: 28px; padding: 0;
