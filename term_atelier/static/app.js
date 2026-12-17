@@ -701,6 +701,11 @@
       pop.style.left = `${Math.max(8, Math.min(rect.left, window.innerWidth - pop.offsetWidth - 8))}px`;
       pop.style.top = `${rect.bottom + 4}px`;
       pop.style.minWidth = `${Math.max(rect.width, 190)}px`;
+      // 与原生 select 同规则：下方放不下就向上翻，同一行里方向才不打架
+      const ph = pop.offsetHeight;
+      if (rect.bottom + 4 + ph > window.innerHeight - 8 && rect.top - 4 - ph > 8) {
+        pop.style.top = `${Math.max(8, rect.top - 4 - ph)}px`;
+      }
       comboPop = { node: pop, items, opts, idx: -1, input, pick };
       input._comboOpen = true;
     };
