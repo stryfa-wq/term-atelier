@@ -1160,6 +1160,7 @@
           await refreshModels();
           await refreshOverview();
           refreshModelTag();
+          applyFold();
           if (onModelChange) onModelChange();
           toast(`已切换到：${currentModelLabel()}`);
         } catch (error) { toast(error.message, true); }
@@ -1213,6 +1214,30 @@
           el('input', { class: 'input pref-ctl', style: 'width:180px', placeholder: '如 财务 / 供应链 / 平台', value: t.domain,
             oninput: (e) => { t.domain = e.target.value; refreshModelTag(); savePref({ domain: t.domain }); } })),
         el('label', { class: 'pref-field' }, el('span', { class: 'lbl' }, '目标地区（禁词）'), countrySelect)));
+    // ---- 顶栏可折叠：语言对/模型设定好后折成一行摘要（两页共用，偏好存 ta.top_fold）----
+    const foldSum = el('span', { class: 'ta-fold-sum', title: '点击展开重新选择' });
+    foldSum.addEventListener('click', () => setFold(false));
+    const foldBtn = el('button', { class: 'ta-fold-btn' });
+    foldBtn.addEventListener('click', () => setFold(localStorage.getItem('ta.top_fold') !== '1'));
+    function foldSummary() {
+      const s = sourceSelect.options[sourceSelect.selectedIndex]?.text || t.source;
+      const d = targetSelect.options[targetSelect.selectedIndex]?.text || t.target;
+      foldSum.textContent = `${s} → ${d} · ${currentModelLabel()}`;
+    }
+    function applyFold() {
+      // 精简模式下强制折成摘要（不覆盖用户自己的 ta.top_fold 偏好）
+      const folded = document.body.classList.contains('zen') || localStorage.getItem('ta.top_fold') === '1';
+      langGroup.style.display = folded ? 'none' : 'inline-flex';
+      modelRight.style.display = folded ? 'none' : 'inline-flex';
+      foldSum.style.display = folded ? 'inline-flex' : 'none';
+      if (folded) foldSummary();
+      foldBtn.textContent = folded ? '▸' : '▾';
+      foldBtn.title = folded ? '展开语言对 / 模型选择' : '收起为一行摘要（设定好后不用一直看）';
+    }
+    function setFold(folded) {
+      localStorage.setItem('ta.top_fold', folded ? '1' : '0');
+      applyFold();
+    }
     // 挂载到 DOM 后调用：自适应宽度 + 业务域自制下拉
     function finish() {
       autosizeSelect(personaSelect, 26);
@@ -1223,7 +1248,8 @@
           () => domainSuggestions().map((d) => ({ value: d, label: '' })));
       }
     }
-    return { langGroup, sourceSelect, targetSelect, modelRight, modelSelect, toggleRow, prefs, finish };
+    return { langGroup, sourceSelect, targetSelect, modelRight, modelSelect, toggleRow, prefs, finish,
+      foldSum, foldBtn, applyFold };
   }
 
   // ---------------------------------------------------------------- history
@@ -1513,7 +1539,7 @@
       const tmp = t.source; t.source = t.target; t.target = tmp;
       savePref({ source: t.source, target: t.target });
       menu.sourceSelect.value = t.source; menu.targetSelect.value = t.target;
-      refreshModelTag(); refreshGlossary();
+      refreshModelTag(); refreshGlossary(); menu.applyFold();
     } }, '⇄ 交换语言');
     const paste = el('textarea', { class: 'input', rows: 10, style: 'font-size:13px;line-height:1.6', placeholder: '或直接粘贴全文（Markdown / 纯文本）' });
     paste.addEventListener('input', () => refresh(false));
@@ -2082,8 +2108,10 @@
         el('div', { class: 'row row-tight', style: 'min-height:30px;align-items:center' }, newDocBtn, swapBtn)),
       el('div', { class: 'agent-topline' },
         menu.langGroup,
+        menu.foldSum,
         el('span', { class: 'spacer' }),
-        menu.modelRight),
+        menu.modelRight,
+        menu.foldBtn),
       el('div', { style: 'padding:16px 22px 18px;display:flex;flex-direction:column;gap:12px' },
         el('div', { class: 'row', style: 'align-items:flex-end;gap:10px;flex-wrap:wrap' },
           el('label', { class: 'field', style: 'flex:1 1 320px' }, el('span', { class: 'lbl', title: '支持 txt / md / docx / pdf / xlsx / pptx / html / csv' }, '上传文档'), fileInput),
@@ -2105,6 +2133,7 @@
       summaryBox,
       outWrap);
     menu.finish();
+    menu.applyFold();
 
     // 恢复上次文档翻译会话（刷新页面不丢译文与过程）
     async function restoreDocSession() {
@@ -2372,30 +2401,9 @@
       onclick: openMini,
     }, icon(ICONS.pip), '小窗');
     const foldRight = menu.modelRight;
-    const foldSum = el('span', { class: 'ta-fold-sum', title: '点击展开重新选择' });
-    foldSum.addEventListener('click', () => setFold(false));
-    const foldBtn = el('button', { class: 'ta-fold-btn' });
-    foldBtn.addEventListener('click', () => setFold(localStorage.getItem('ta.top_fold') !== '1'));
-    function foldSummary() {
-      const s = menu.sourceSelect.options[menu.sourceSelect.selectedIndex]?.text || state.translate.source;
-      const d = menu.targetSelect.options[menu.targetSelect.selectedIndex]?.text || state.translate.target;
-      foldSum.textContent = `${s} → ${d} · ${currentModelLabel()}`;
-    }
-    function applyFold() {
-      // 精简模式下强制折成摘要（不覆盖用户自己的 ta.top_fold 偏好）
-      const folded = document.body.classList.contains('zen') || localStorage.getItem('ta.top_fold') === '1';
-      foldGroup.style.display = folded ? 'none' : 'inline-flex';
-      foldRight.style.display = folded ? 'none' : 'inline-flex';
-      foldSum.style.display = folded ? 'inline-flex' : 'none';
-      if (folded) foldSummary();
-      foldBtn.textContent = folded ? '▸' : '▾';
-      foldBtn.title = folded ? '展开语言对 / 模型选择' : '收起为一行摘要（设定好后不用一直看）';
-    }
-    function setFold(folded) {
-      localStorage.setItem('ta.top_fold', folded ? '1' : '0');
-      applyFold();
-    }
-    applyFold();
+    const foldSum = menu.foldSum;
+    const foldBtn = menu.foldBtn;
+    menu.applyFold();
 
     const trajectory = el('div', { class: 'trajectory', id: 'trajectory' });
     const answer = el('div', { class: 'agent-answer', id: 'agent-answer' });
