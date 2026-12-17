@@ -505,6 +505,8 @@ textarea.agent-input {
   font-family: var(--font-src, var(--sans));
 }
 textarea.agent-input:focus { box-shadow: none; background: var(--card); }
+/* 框内示例说明用小字，输入真正内容后仍是 16px 正文 */
+textarea.agent-input::placeholder { font-size: 12.5px; line-height: 1.7; color: var(--ink-3); opacity: .8; }
 /* 整条底边都是拖拽手柄：原生 resize 只有右下角小三角，不好找 */
 .ta-grip {
   height: 16px; margin-top: -1px; cursor: ns-resize; touch-action: none;
