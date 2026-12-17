@@ -67,6 +67,16 @@ def test_consolidate_corrections_merges_duplicates(store: Store, sample_correcti
     assert keeper.note and "合并" in keeper.note
 
 
+def test_wildcard_correction_rule_always_hits(store: Store, sample_correction):
+    """AI 提炼并人工启用的全局规则（source_span='*'）对任何文本都命中。"""
+    store.add_correction(sample_correction.model_copy(update={
+        "brand": "b", "version": "v1", "source_span": "*", "accepted": "邮件结尾加致谢语",
+    }))
+    hits = store.retrieve_corrections("b", "v1", "zh", "en", "完全无关的一句话")
+    assert len(hits) == 1
+    assert hits[0].source_span == "*"
+
+
 def test_domain_filter_accepts_neutral_entries_and_excludes_other_domains(store: Store):
     base = dict(
         brand="b", version="v1", source_lang="zh", target_lang="en",

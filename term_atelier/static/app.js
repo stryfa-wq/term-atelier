@@ -2361,9 +2361,28 @@
       renderView();
     }
     activeActions().replaceChildren(
+      el('button', { class: 'btn', title: 'AI 分析纠错，提出全局规则建议（待你确认启用；单次纠错不动全局）', onclick: distillRules }, 'AI 提炼'),
       el('button', { class: 'btn', title: '把源片段与译法都相同的重复纠错并成一条，拒绝译法合并', onclick: consolidate }, '合并重复'),
       el('button', { class: 'btn primary', onclick: () => openCorrectionModal() }, '新增纠错'),
     );
+    async function distillRules() {
+      try {
+        const res = await api('/api/corrections/distill', {
+          method: 'POST',
+          body: {
+            brand: state.brand, version: state.version, project: state.project,
+            source_lang: state.translate.source, target_lang: state.translate.target,
+          },
+        });
+        toast(res.note || `已生成 ${res.rules.length} 条提案`);
+        renderView();
+      } catch (err) { toast(err.message, true); }
+    }
+    // 全局规则（AI 提炼、人工启用）与单次纠错分开管理：单次纠错不动全局
+    const rules = c.items.filter((it) => it.source_span === '*');
+    const raws = c.items.filter((it) => it.source_span !== '*');
+    const activeRules = rules.filter((it) => it.status === 'approved');
+    const proposals = rules.filter((it) => it.status === 'candidate');
     const filter = el('div', { class: 'row', style: 'align-items:flex-end' },
       el('label', { class: 'field' }, el('span', { class: 'lbl' }, '搜索'),
         el('input', {
@@ -2384,14 +2403,14 @@
       el('div', { class: 'field', style: 'flex:0 0 auto' },
         el('button', { class: 'btn', onclick: () => { renderView(); } }, '筛选')),
     );
-    const table = c.items.length ? el('div', { class: 'table-wrap' }, el('table', { class: 'data' },
+    const table = raws.length ? el('div', { class: 'table-wrap' }, el('table', { class: 'data' },
       el('thead', {}, el('tr', {},
-        el('th', {}, '源片段'), el('th', {}, '认可译法'), el('th', {}, '拒绝译法'), el('th', {}, '语言对'), el('th', {}, '范围'),
+        el('th', {}, '原文/片段'), el('th', {}, '纠错后'), el('th', {}, '原译法（被否）'), el('th', {}, '语言对'), el('th', {}, '范围'),
         el('th', {}, '状态'), el('th', {}, '来源'), el('th', {}, '操作'))),
-      el('tbody', {}, c.items.map((item) => el('tr', {},
-        el('td', { class: 'cell-source' }, item.source_span),
-        el('td', { class: 'cell-target' }, item.accepted),
-        el('td', { class: 'mono small' }, (item.rejected || []).join(' / ') || '—'),
+      el('tbody', {}, raws.map((item) => el('tr', {},
+        el('td', { class: 'cell-source', title: item.source_span }, item.source_span),
+        el('td', { class: 'cell-target', title: item.accepted }, item.accepted),
+        el('td', { class: 'mono small', title: (item.rejected || []).join(' / ') }, (item.rejected || []).join(' / ') || '—'),
         el('td', { class: 'mono small' }, `${item.source_lang}→${item.target_lang}`),
         el('td', { style: 'white-space:nowrap' }, scopeBadge(item)),
         el('td', {}, el('span', { class: `tag ${item.status}` }, STATUS_LABEL[item.status] || item.status)),
@@ -2404,25 +2423,40 @@
         )
       )))
     )) : emptyBlock('还没有纠错记忆', '点右上角“新增纠错”，或在翻译页对译文点“这译法不对…”。');
-    // 提炼摘要：一眼看清存了多少、都纠错了啥、有没有重复
     const groups = new Map();
-    c.items.forEach((it) => {
+    raws.forEach((it) => {
       const key = `${it.source_lang}→${it.target_lang}|${it.source_span}|${it.accepted}`;
       groups.set(key, (groups.get(key) || 0) + 1);
     });
     const dupGroups = [...groups.values()].filter((n) => n > 1).length;
-    const approved = c.items.filter((it) => it.status === 'approved').length;
-    const pending = c.items.filter((it) => it.status === 'candidate').length;
+    const approved = raws.filter((it) => it.status === 'approved').length;
+    const pending = raws.filter((it) => it.status === 'candidate').length;
     const digest = el('section', { class: 'card corr-digest' },
       el('div', { class: 'digest-stats' },
-        el('span', { class: 'digest-num' }, `共 ${c.items.length} 条`),
+        el('span', { class: 'digest-num' }, `单次纠错 ${raws.length} 条`),
         el('span', { class: 'tag approved' }, `启用 ${approved}`),
         el('span', { class: 'tag candidate' }, `待确认 ${pending}`),
+        activeRules.length ? el('span', { class: 'tag approved' }, `生效规则 ${activeRules.length}`) : null,
+        proposals.length ? el('span', { class: 'tag candidate' }, `AI 提案待确认 ${proposals.length}`) : null,
         dupGroups
           ? el('span', { class: 'tag candidate' }, `重复 ${dupGroups} 组`)
           : el('span', { class: 'small muted' }, '无重复'),
-        el('span', { class: 'small muted', style: 'margin-left:auto' }, '下面是最近的纠错内容；重复条目可点右上「合并重复」提炼成一条')),
-      c.items.length ? el('ul', { class: 'digest-feed' }, c.items.slice(0, 6).map((it) => el('li', {},
+        el('span', { class: 'small muted', style: 'margin-left:auto' }, '单次纠错只在原文命中时引用，不动全局；点右上「AI 提炼」让模型归纳可泛化规则，确认后生效')),
+      rules.length ? el('div', { class: 'digest-rules' },
+        activeRules.length ? el('div', {},
+          el('p', { class: 'digest-rules-title' }, '生效规则（每次翻译都注入）'),
+          el('ul', { class: 'digest-feed' }, activeRules.map((it) => el('li', {},
+            el('span', { class: 'digest-good' }, it.accepted),
+            el('span', { class: 'digest-meta' }, it.note || ''),
+            el('button', { class: 'btn sm ghost', onclick: () => reviewItem('corrections', it.id, 'retired') }, '停用'))))) : null,
+        proposals.length ? el('div', {},
+          el('p', { class: 'digest-rules-title' }, 'AI 提炼建议（点「启用」才进入全局，忽略即作废）'),
+          el('ul', { class: 'digest-feed' }, proposals.map((it) => el('li', {},
+            el('span', {}, it.accepted),
+            el('span', { class: 'digest-meta' }, it.note || ''),
+            el('button', { class: 'btn sm primary', onclick: () => reviewItem('corrections', it.id, 'approved') }, '启用'),
+            el('button', { class: 'btn sm ghost', onclick: () => reviewItem('corrections', it.id, 'retired') }, '忽略'))))) : null) : null,
+      raws.length ? el('ul', { class: 'digest-feed' }, raws.slice(0, 6).map((it) => el('li', {},
         el('span', { class: 'digest-src' }, `「${it.source_span}」`),
         (it.rejected || []).length ? el('span', { class: 'digest-bad' }, `别译作 ${(it.rejected || []).join('、')}`) : null,
         el('span', { class: 'digest-good' }, `→ 译作「${it.accepted}」`),

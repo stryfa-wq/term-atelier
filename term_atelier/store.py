@@ -866,7 +866,8 @@ class Store:
         hits = []
         for row in rows:
             item = self._correction(row)
-            if contains(text, item.source_span):
+            # source_span == "*" 是已生效的全局规则（AI 提炼后人工启用），恒命中
+            if item.source_span == "*" or contains(text, item.source_span):
                 hits.append(item)
         hits.sort(key=lambda item: len(item.source_span), reverse=True)
         return _resolve_scope_conflicts(hits, source_attr="source_span", target_attr="accepted")

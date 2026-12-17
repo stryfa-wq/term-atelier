@@ -367,3 +367,13 @@ def test_plugin_can_reference_maintained_personas(client: TestClient):
     detail = client.get("/api/plugins/ref-pack/detail").json()
     assert detail["persona_refs"] == [persona_id, "missing-id"]
     assert client.delete("/api/plugins/ref-pack").status_code == 200
+
+
+def test_corrections_distill_requires_real_model(client: TestClient):
+    """演示模式（mock 后端）下 AI 提炼应给出明确提示，而不是假装成功。"""
+    resp = client.post("/api/corrections/distill", json={
+        "brand": "kingdee_cloud_star", "version": "v8",
+        "source_lang": "zh", "target_lang": "en",
+    })
+    assert resp.status_code == 400
+    assert "模型" in resp.text or "不足" in resp.text

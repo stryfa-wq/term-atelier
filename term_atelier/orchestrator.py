@@ -358,6 +358,120 @@ class Orchestrator:
         return getattr(backend, "_mock", None) is not None
 
     # ------------------------------------------------------- persona distill
+    # ------------------------------------------- corrections -> rule proposals
+    def distill_corrections(
+        self,
+        brand: str,
+        version: str,
+        source_lang: str,
+        target_lang: str,
+        project: str = "*",
+    ) -> tuple[list[Correction], str]:
+        """AI 提炼纠错：归纳出「建议改的全局规则」，以待确认状态保存，人工启用才生效。
+
+        单次纠错不会动全局——只有重复出现或明显可泛化（格式/礼仪/术语偏好）的
+        模式才会成为提案。演示模式没有模型，直接报错而不是规则回退。
+        """
+        corrections = [
+            item for item in self.store.list_corrections(
+                brand, version, source_lang, target_lang, status="approved", project=project,
+            )
+            if item.source_span != "*"
+        ]
+        if len(corrections) < 3:
+            raise ValueError("已启用的纠错不足 3 条：先积累几条（修改译文会自动记为纠错），再让 AI 提炼。")
+        if self._backend_is_mock():
+            raise ValueError("演示模式没有可用模型，无法 AI 提炼；请先在设置里配置后端。")
+        existing_rules = [
+            item.accepted for item in self.store.list_corrections(
+                brand, version, source_lang, target_lang, status="approved", project=project,
+            )
+            if item.source_span == "*"
+        ]
+        sample = corrections[:40]
+        messages = [
+            {
+                "role": "system",
+                "content": (
+                    "You are a translation QA rule distiller. Input: human corrections "
+                    "(source fragment / rejected translation / accepted translation). "
+                    "Propose at most 6 GENERAL, reusable rules worth applying to all future "
+                    "translations in this scope: recurring patterns (seen 2+ times), format "
+                    "conventions (numbering, punctuation, capitalization), etiquette "
+                    "(e.g. always add a polite closing), terminology or tone preferences. "
+                    "Do NOT promote one-off content fixes. Each rule: one imperative sentence "
+                    "in Chinese, concrete and checkable, optionally with a tiny example. "
+                    "Do not duplicate existing rules. Output JSON only: "
+                    '{"rules": [{"rule": "...", "evidence": <how many corrections support it>}]}'
+                ),
+            },
+            {
+                "role": "user",
+                "content": self._distill_rules_payload(sample, existing_rules),
+            },
+        ]
+        raw = self.backend.complete(
+            messages,
+            source_text="\n".join(c.source_span[:200] for c in sample[:8]),
+            target_lang=target_lang,
+            learning=True,
+            task="distill",
+        )
+        proposals = self._parse_rule_proposals(raw)
+        if not proposals:
+            raise ValueError("模型认为没有可泛化的规则（或输出格式不对），本次没有提案。")
+        # 旧的未确认提案作废：每次提炼重新给一批建议，人工只审最新的
+        for stale in self.store.list_corrections(
+            brand, version, source_lang, target_lang, status="candidate", project=project,
+        ):
+            if stale.source_span == "*" and stale.origin == "distilled":
+                self.store.delete_correction(stale.id)
+        saved: list[Correction] = []
+        for rule, evidence in proposals[:6]:
+            entry = self.store.add_correction(Correction(
+                brand=brand, version=version, project=project,
+                source_lang=source_lang, target_lang=target_lang,
+                source_span="*", accepted=rule,
+                status="candidate", origin="distilled",
+                note=f"AI 提炼建议 · 支撑 {evidence} 条纠错 · 启用后进入全局注入",
+            ))
+            self.knowledge.index_correction(entry)
+            saved.append(entry)
+        return saved, f"从 {len(sample)} 条纠错中提炼出 {len(saved)} 条建议，待人工确认。"
+
+    @staticmethod
+    def _distill_rules_payload(corrections: list[Correction], existing_rules: list[str]) -> str:
+        lines = [f"语言对：{corrections[0].source_lang}→{corrections[0].target_lang}", ""]
+        if existing_rules:
+            lines.append("已有生效规则（不要重复提案）：")
+            lines.extend(f"* {r}" for r in existing_rules)
+            lines.append("")
+        lines.append("人工纠错列表：")
+        for i, c in enumerate(corrections, 1):
+            rejected = " | ".join((r or "")[:120] for r in c.rejected[:2]) or "—"
+            lines.append(
+                f"{i}. 原文：{c.source_span[:160]}\n   被否译文：{rejected}\n   认可译文：{c.accepted[:160]}"
+            )
+        return "\n".join(lines)
+
+    @staticmethod
+    def _parse_rule_proposals(raw: str) -> list[tuple[str, int]]:
+        import json
+
+        payload = json.loads(_strip_fences(raw))
+        out: list[tuple[str, int]] = []
+        items = payload.get("rules") if isinstance(payload, dict) else payload
+        for item in items or []:
+            if isinstance(item, str) and item.strip():
+                out.append((item.strip(), 1))
+            elif isinstance(item, dict) and str(item.get("rule") or "").strip():
+                try:
+                    evidence = int(item.get("evidence") or 1)
+                except (TypeError, ValueError):
+                    evidence = 1
+                out.append((str(item["rule"]).strip(), max(1, evidence)))
+        return out
+
     def distill_persona(self, request: PersonaDistillRequest) -> tuple[Persona, str]:
         """Distill an editable persona from recorded history + corrections.
 

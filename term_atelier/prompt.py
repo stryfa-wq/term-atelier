@@ -73,6 +73,10 @@ def build_system_prompt(
     if memory_hits:
         lines = ["Apply these reviewed corrections from earlier work:"]
         for item in memory_hits:
+            if item.source_span == "*":
+                # 全局规则（AI 提炼、人工启用）：直接作为一条指令注入
+                lines.append(f"- {item.accepted}")
+                continue
             rejected = ", ".join(item.rejected)
             line = f"- When the source contains \"{item.source_span}\", use \"{item.accepted}\""
             if rejected:

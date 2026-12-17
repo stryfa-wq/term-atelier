@@ -271,6 +271,23 @@ def create_app(data_dir: Path | None = None, plugin_root: Path | None = None) ->
         )
         return {"merged": merged}
 
+    @app.post("/api/corrections/distill")
+    def distill_corrections_rules(payload: dict[str, Any]) -> dict[str, Any]:
+        try:
+            rules, note = state.orchestrator.distill_corrections(
+                str(payload.get("brand") or ""),
+                str(payload.get("version") or ""),
+                str(payload.get("source_lang") or ""),
+                str(payload.get("target_lang") or ""),
+                str(payload.get("project") or "*"),
+            )
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        return {
+            "rules": [rule.model_dump(mode="json") for rule in rules],
+            "note": note,
+        }
+
     # ---------------------------------------------------------- personas
     @app.get("/api/personas")
     def list_personas() -> list[dict[str, Any]]:

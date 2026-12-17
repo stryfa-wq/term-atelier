@@ -198,6 +198,8 @@ details.prefs[open] > summary { border-bottom: 1px dashed var(--line); }
   text-decoration-color: color-mix(in srgb, var(--seal) 45%, transparent); }
 .digest-good { color: var(--teal); }
 .digest-meta { font-family: var(--mono); font-size: 10.5px; letter-spacing: .06em; color: var(--ink-3); }
+.digest-rules { display: flex; flex-direction: column; gap: 12px; margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--line); }
+.digest-rules-title { font-family: var(--mono); font-size: 10.5px; letter-spacing: .12em; color: var(--ink-3); margin: 0 0 6px; }
 .wordmark { display: flex; flex-direction: column; gap: 2px; padding: 0 4px; }
 .wordmark-cn {
   display: flex; align-items: center; gap: 10px;
