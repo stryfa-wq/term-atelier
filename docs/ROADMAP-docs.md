@@ -1,6 +1,6 @@
 # 文档翻译工作台（功能 2）规划
 
-> 左侧栏：01 即时翻译 · 02 记忆与设置 · **03 工作台（文档翻译）**
+> 左侧栏：01 即时翻译 · **02 文档翻译** · 03 设置
 
 ## 核心问题：先读进系统再翻译，还是全文一把翻？
 
@@ -27,9 +27,9 @@
 
 ## 格式支持路线
 
-- **MVP（本期）**：txt / md —— 前端解析切分，逐段调现有接口，零新后端；下载 .md
-- **二期**：docx / pdf / xlsx / pptx —— 后端解析（python-docx / pymupdf / openpyxl / python-pptx），
-  按段落/单元格切分，导出保持原格式（docx 回填段落，pdf 只出对照译文）
+- **MVP（已完成）**：上传即走后端解析（txt / md / docx / pdf / xlsx / pptx / html / csv，复用
+  `/api/parse-document`），按 ~1200 字切段逐段调 `/api/agent/translate`，完成后拼装全文，可复制 / 下载 .md
+- **二期**：按原格式导出（docx 回填段落、xlsx 回填单元格、pptx 回填文本框；pdf 只出对照译文）
 - **三期**：新后端任务化：POST /api/docs（上传）→ doc_id；POST /api/docs/{id}/translate → 后台 run；
   进度轮询/SSE；断点续翻；GET /api/docs/{id}/download；文档级"从本文档提炼纠错"一键入口
 
