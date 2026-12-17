@@ -1414,7 +1414,6 @@
           a.click();
         } }, '下载 .md')));
     const summaryBox = el('div', { class: 'doc-summary' });
-    const docHistorySlot = el('div', {});
     const glossaryBox = el('div', { class: 'doc-summary', hidden: true });
     let glossaryTimer = null;
     let docGlossary = null;   // 全篇预扫描结果，作为每段的「文档术语表」注入
@@ -1676,7 +1675,6 @@
       runBtn.disabled = false;
       paste.readOnly = false;
       running = false;
-      refreshDocHistory();
       refreshRailHistory();
       status.textContent = failed
         ? `完成：${chunks.length} 段，${failed} 段失败（已保留原文）。`
@@ -1756,8 +1754,7 @@
       glossaryBox,
       chunksCard,
       summaryBox,
-      outWrap,
-      docHistorySlot);
+      outWrap);
 
     // 恢复上次文档翻译会话（刷新页面不丢译文与过程）
     async function restoreDocSession() {
@@ -1793,12 +1790,7 @@
         docSessionId = null; localStorage.removeItem('ta.doc_session');
       }
     }
-    async function refreshDocHistory() {
-      const card = await buildDocSessionsCard();
-      docHistorySlot.replaceChildren(...(card ? [card] : []));
-    }
     await restoreDocSession();
-    refreshDocHistory();
     refreshRailHistory();
   }
 
