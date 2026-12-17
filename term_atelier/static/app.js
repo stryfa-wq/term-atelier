@@ -251,6 +251,7 @@
       $('#backend-label').textContent = '无法连接本地服务';
     }
     await refreshBadges();
+    await refreshRailHistory();
   }
 
   async function refreshBadges() {
@@ -261,6 +262,48 @@
       badge.hidden = pending === 0;
       badge.textContent = pending;
     } catch (_) { /* ignore */ }
+  }
+
+  async function refreshRailHistory() {
+    const box = $('#rail-history');
+    try {
+      const res = await api(`/api/history?brand=${encodeURIComponent(state.brand)}&version=${encodeURIComponent(state.version)}&limit=8`);
+      const items = res.items || [];
+      if (!items.length) { box.hidden = true; return; }
+      box.hidden = false;
+      $('#rail-history-list').replaceChildren(...items.map((entry) => el('button', {
+        class: `rail-hist-item${entry.id === state.lastLoadedHistory ? ' active' : ''}`,
+        'data-hist-id': entry.id,
+        title: entry.source_text,
+        onclick: () => loadHistoryToHome(entry),
+      },
+        el('span', { class: 'rail-hist-src' }, entry.source_text),
+        el('span', { class: 'rail-hist-meta' },
+          `${entry.source_lang}→${entry.target_lang}`,
+          entry.edited ? el('span', { class: 'rail-hist-edited' }, '已修改') : null,
+          el('span', { style: 'flex:1' }),
+          (entry.created_at || '').slice(5, 16)))));
+    } catch (_) { box.hidden = true; }
+  }
+
+  function loadHistoryToHome(entry) {
+    // Load a past conversation back onto the home page: source text in the
+    // input, its saved translation shown as the last result (editable via
+    // 「修改译文」, which records a correction against this history id).
+    const t = state.translate;
+    t.text = entry.source_text;
+    t.result = {
+      translation: entry.final_text,
+      history_id: entry.id,
+      guard_status: entry.guard_status,
+      backend: '', model: entry.model || '',
+      persona: null, used_plugins: [], term_hits: [], memory_hits: [],
+    };
+    t.run = null;
+    state.lastLoadedHistory = entry.id;
+    $$('.rail-hist-item').forEach((item) => item.classList.toggle('active', item.dataset.histId === entry.id));
+    if (location.hash !== '#/translate') location.hash = '#/translate';
+    else renderView();
   }
 
   async function refreshPersonas() {
@@ -694,6 +737,7 @@
             textEl.replaceChildren(value);
             answerBox.replaceChildren(textEl, editBtn);
             toast(res.correction ? '已保存修改，并记为纠错记忆（已启用）' : '译文已保存（内容未变化）');
+            refreshRailHistory();
           } catch (error) { toast(error.message, true); }
         };
         cancel.onclick = () => answerBox.replaceChildren(textEl, editBtn);
@@ -761,6 +805,7 @@
           const teach = document.getElementById('teach-correction');
           if (copy) copy.disabled = false;
           if (teach) teach.disabled = false;
+          refreshOverview();  // refresh badges + rail recent list
           break;
         }
         if (run.status === 'error') {
