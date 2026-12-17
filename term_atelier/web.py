@@ -28,6 +28,7 @@ from .models import (
     AgentTranslateRequest,
     BackendSettings,
     Correction,
+    DocSession,
     HistoryEditInput,
     LearnRequest,
     PersonaDistillRequest,
@@ -330,6 +331,48 @@ def create_app(data_dir: Path | None = None, plugin_root: Path | None = None) ->
     def delete_persona(persona_id: str) -> dict[str, Any]:
         if not state.store.delete_persona(persona_id):
             raise HTTPException(400, "内置人设或插件人设不可删除")
+        return {"ok": True}
+
+    # --------------------------------------------------------- doc sessions
+    @app.get("/api/doc-sessions")
+    def list_doc_sessions(
+        brand: str | None = None, version: str | None = None,
+        project: str | None = None,
+        limit: int = Query(default=30, ge=1, le=100),
+    ) -> dict[str, Any]:
+        items = state.store.list_doc_sessions(
+            brand or None, version or None, project or None, limit=limit,
+        )
+        return {
+            "items": [
+                {**item.model_dump(mode="json"),
+                 "chunks": [
+                     {k: v for k, v in chunk.items() if k != "steps"}
+                     for chunk in item.chunks
+                 ]}
+                for item in items
+            ],
+        }
+
+    @app.get("/api/doc-sessions/{session_id}")
+    def get_doc_session(session_id: str) -> dict[str, Any]:
+        session = state.store.get_doc_session(session_id)
+        if session is None:
+            raise HTTPException(404, "文档翻译记录不存在")
+        return session.model_dump(mode="json")
+
+    @app.post("/api/doc-sessions")
+    def save_doc_session(payload: DocSession) -> dict[str, Any]:
+        try:
+            saved = state.store.save_doc_session(payload)
+        except Exception as exc:  # noqa: BLE001 - schema validation already done
+            raise HTTPException(400, f"保存文档翻译记录失败：{exc}") from exc
+        return saved.model_dump(mode="json")
+
+    @app.delete("/api/doc-sessions/{session_id}")
+    def delete_doc_session(session_id: str) -> dict[str, Any]:
+        if not state.store.delete_doc_session(session_id):
+            raise HTTPException(404, "文档翻译记录不存在")
         return {"ok": True}
 
     # ------------------------------------------------------------- history

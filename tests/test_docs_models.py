@@ -489,3 +489,44 @@ def test_docs_glossary_prescan_returns_matching_terms(client: TestClient):
     sources = [t["source"] for t in payload["terms"]]
     assert "成本中心" in sources
     assert payload["term_total"] == len(payload["terms"])
+
+
+def test_doc_session_history_roundtrip(client: TestClient):
+    payload = {
+        "filename": "demo.docx",
+        "brand": "b", "version": "v1", "project": "*",
+        "source_lang": "zh", "target_lang": "en",
+        "source_text": "凭证审核流程已上线。",
+        "chunks": [{
+            "text": "凭证审核流程已上线。",
+            "translation": "The voucher approval workflow is now live.",
+            "status": "done", "error": "",
+            "steps": [{"kind": "retrieve", "title": "检索", "detail": "术语 1 条"}],
+            "result": {"translation": "The voucher approval workflow is now live.", "guard_status": "clean"},
+        }],
+    }
+    created = client.post("/api/doc-sessions", json=payload)
+    assert created.status_code == 200, created.text
+    session = created.json()
+    assert session["id"]
+    assert session["filename"] == "demo.docx"
+
+    listed = client.get("/api/doc-sessions?brand=b&version=v1&project=*&limit=5").json()["items"]
+    assert any(item["id"] == session["id"] for item in listed)
+    # List view omits heavy steps, detail view keeps the process.
+    entry = next(item for item in listed if item["id"] == session["id"])
+    assert "steps" not in entry["chunks"][0]
+    detail = client.get(f"/api/doc-sessions/{session['id']}").json()
+    assert detail["chunks"][0]["steps"][0]["title"] == "检索"
+    assert detail["chunks"][0]["translation"].startswith("The voucher")
+
+    # Re-saving with the same id updates instead of duplicating.
+    payload["id"] = session["id"]
+    payload["chunks"][0]["translation"] = "Voucher approval is live."
+    updated = client.post("/api/doc-sessions", json=payload)
+    assert updated.status_code == 200
+    assert updated.json()["id"] == session["id"]
+    assert client.get(f"/api/doc-sessions/{session['id']}").json()["chunks"][0]["translation"] == "Voucher approval is live."
+
+    assert client.delete(f"/api/doc-sessions/{session['id']}").status_code == 200
+    assert client.get(f"/api/doc-sessions/{session['id']}").status_code == 404

@@ -138,6 +138,30 @@
   }
 
   let toastTimer = null;
+  // ---- 即时翻译会话持久化：刷新页面不丢原文/译文/过程；「新会话」清空 ----
+  const TRANSLATE_SESSION_KEY = 'ta.session';
+  function saveTranslateSession() {
+    const t = state.translate;
+    try {
+      localStorage.setItem(TRANSLATE_SESSION_KEY, JSON.stringify({
+        text: t.text || '', result: t.result || null, run: t.run || null,
+      }));
+    } catch (_) { /* storage full: ignore */ }
+  }
+  function loadTranslateSession() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(TRANSLATE_SESSION_KEY) || 'null');
+      if (!saved || typeof saved !== 'object') return;
+      const t = state.translate;
+      if (typeof saved.text === 'string') t.text = saved.text;
+      if (saved.result) t.result = saved.result;
+      if (saved.run && saved.run.steps) t.run = saved.run;
+    } catch (_) { /* corrupt storage: ignore */ }
+  }
+  function clearTranslateSession() {
+    try { localStorage.removeItem(TRANSLATE_SESSION_KEY); } catch (_) { /* ignore */ }
+  }
+
   function toast(message, isError = false) {
     const node = $('#toast');
     node.textContent = message;
@@ -958,7 +982,8 @@
       backend: '', model: entry.model || '',
       persona: null, used_plugins: [], term_hits: [], memory_hits: [],
     };
-    t.run = null;
+    t.run = entry.steps && entry.steps.length ? { steps: entry.steps } : null;
+    saveTranslateSession();
     state.lastLoadedHistory = entry.id;
     $$('.rail-hist-item').forEach((item) => item.classList.toggle('active', item.dataset.histId === entry.id));
     if (location.hash !== '#/translate') location.hash = '#/translate';
@@ -1123,6 +1148,39 @@
     });
   }
 
+  async function buildDocSessionsCard() {
+    try {
+      const res = await api(`/api/doc-sessions?brand=${encodeURIComponent(state.brand)}&version=${encodeURIComponent(state.version)}&project=${encodeURIComponent(state.project)}&limit=12`);
+      const items = res.items || [];
+      if (!items.length) return null;
+      return el('section', { class: 'card' },
+        el('div', { class: 'card-head' }, el('div', {},
+          el('h2', { class: 'card-title' }, '文档翻译历史'),
+          el('p', { class: 'card-sub' }, '按文档保存的整篇记录：点「打开」可恢复各段译文与思考过程（只显示当前范围的记录）。'))),
+        el('div', { class: 'stack' }, items.map((item) => {
+          const chunkList = item.chunks || [];
+          const done = chunkList.filter((c) => c.status === 'done').length;
+          return el('div', { class: 'row row-tight', style: 'align-items:center;gap:10px;flex-wrap:wrap' },
+            el('span', { class: 'small muted', style: 'white-space:nowrap' }, (item.updated_at || item.created_at || '').slice(0, 16).replace('T', ' ')),
+            el('span', { style: 'font-weight:600' }, item.filename || '（粘贴文本）'),
+            el('span', { class: 'tag neutral' }, `${item.source_lang}→${item.target_lang}`),
+            el('span', { class: 'small muted' }, `${done}/${chunkList.length} 段已译`),
+            el('span', { class: 'spacer' }),
+            el('button', { class: 'btn sm', onclick: () => {
+              localStorage.setItem('ta.doc_session', item.id);
+              if (currentView() === 'docs') renderView(); else location.hash = '#/docs';
+            } }, '打开'),
+            el('button', { class: 'btn sm ghost', onclick: async () => {
+              try {
+                await api(`/api/doc-sessions/${encodeURIComponent(item.id)}`, { method: 'DELETE' });
+                toast('已删除文档翻译记录');
+                renderView();
+              } catch (error) { toast(error.message, true); }
+            } }, '删除'));
+        })));
+    } catch (_) { return null; }
+  }
+
   async function renderHistory() {
     await refreshHistory();
     const h = state.history;
@@ -1177,6 +1235,9 @@
               state.translate.text = entry.source_text;
               state.translate.source = entry.source_lang;
               state.translate.target = entry.target_lang;
+              state.translate.result = null;
+              state.translate.run = entry.steps && entry.steps.length ? { steps: entry.steps } : null;
+              saveTranslateSession();
               location.hash = '#/translate';
               toast('已填入翻译页，可重新运行');
             },
@@ -1195,9 +1256,11 @@
           }, '删除')),
       )))
     )) : emptyBlock('还没有翻译记录', '到「翻译」页跑一次，这里就会自动留档每一次原文与译文。');
+    const docCard = await buildDocSessionsCard();
     activeView().replaceChildren(
       el('section', { class: 'card' }, filter),
       el('section', { class: 'card card-flush' }, table),
+      ...(docCard ? [docCard] : []),
     );
   }
 
@@ -1250,6 +1313,7 @@
           segments = parsed.segments || [];
           canExport = !!parsed.can_export;
           exportBtn.hidden = !canExport;
+          docSessionId = null; localStorage.removeItem('ta.doc_session');
           paste.value = String(parsed.text || '');
           if (segments.length) chunks = segments.map((s) => s.text);
           refresh(true);
@@ -1271,7 +1335,7 @@
     const chunkList = el('div', { class: 'doc-chunks' });
     const chunksCard = el('div', { class: 'card', hidden: true }, chunkList);
     const outText = el('div', { style: 'white-space:pre-wrap;line-height:1.7;font-size:14px' });
-    const outWrap = el('div', { class: 'card', hidden: true },
+    const outWrap = el('div', { class: 'card' },
       el('p', { class: 'small muted', style: 'margin:0 0 8px' }, '译文全文（按段序拼装）：'),
       outText,
       el('div', { class: 'row', style: 'margin-top:10px;gap:8px' },
@@ -1282,10 +1346,38 @@
           a.click();
         } }, '下载 .md')));
     const summaryBox = el('div', { class: 'doc-summary' });
+    const docHistorySlot = el('div', {});
     const glossaryBox = el('div', { class: 'doc-summary', hidden: true });
     let glossaryTimer = null;
     let docGlossary = null;   // 全篇预扫描结果，作为每段的「文档术语表」注入
     let contextMode = localStorage.getItem('ta.doc_ctx') !== '0';
+    let docSessionId = localStorage.getItem('ta.doc_session') || null;
+    outText.textContent = '译文会显示在这里（点“开始翻译”后生成）。';
+    async function saveDocSession() {
+      if (!chunks.length) return;
+      const payload = {
+        id: docSessionId || '',
+        filename: fileInput.dataset.name || '',
+        brand: state.brand, version: state.version, project: state.project,
+        source_lang: t.source, target_lang: t.target,
+        source_text: paste.value,
+        chunks: chunks.map((text, i) => {
+          const st = chunkStates[i] || {};
+          return {
+            text, translation: st.translation || '', status: st.status || 'queued',
+            error: st.error || '', steps: st.steps || [], result: st.result || null,
+          };
+        }),
+      };
+      try {
+        const saved = await api('/api/doc-sessions', { method: 'POST', body: payload });
+        if (saved && saved.id) {
+          docSessionId = saved.id;
+          localStorage.setItem('ta.doc_session', docSessionId);
+        }
+      } catch (_) { /* history is best-effort */ }
+    }
+
     async function refreshGlossary() {
       const text = paste.value.trim();
       if (!text) { glossaryBox.hidden = true; return; }
@@ -1424,6 +1516,7 @@
         // 手工粘贴/改文本：按空行重新切段，上传文档的分段/导出能力随之失效
         segments = null; canExport = false; exportBtn.hidden = true;
         chunks = splitDoc(paste.value);
+        docSessionId = null; localStorage.removeItem('ta.doc_session');
       }
       chunkStates.length = 0;
       chunksCard.hidden = !chunks.length;
@@ -1474,6 +1567,9 @@
       chunksCard.hidden = false;
       renderChunks();
       summaryBox.hidden = true;
+      outWrap.hidden = false;
+      outText.textContent = '翻译中…';
+      saveDocSession();
       setBar(0, chunks.length);
       const out = [];
       let failed = 0;
@@ -1507,12 +1603,14 @@
         outWrap.dataset.text = out.join('\n\n');
         outText.textContent = outWrap.dataset.text;
         setBar(i + 1, chunks.length);
+        saveDocSession();
       }
       renderSummary();
       runBtn.textContent = '开始翻译';
       runBtn.disabled = false;
       paste.readOnly = false;
       running = false;
+      refreshDocHistory();
       status.textContent = failed
         ? `完成：共 ${chunks.length} 段，其中 ${failed} 段失败（已保留原文，详见进度列表）；每段照常进「历史对话」。`
         : `完成：共 ${chunks.length} 段已翻译并拼装全文；每段照常进「历史对话」，可继续记纠错。`;
@@ -1555,7 +1653,22 @@
         exportBtn.textContent = '导出原格式';
       }
     };
-    activeActions().replaceChildren(runBtn, exportBtn);
+    const newDocBtn = el('button', { class: 'btn sm ghost', title: '清空当前文档与译文，开始新的文档翻译' }, '＋ 新文档');
+    newDocBtn.onclick = () => {
+      if (running) { toast('正在翻译，先等完成', true); return; }
+      docSessionId = null; localStorage.removeItem('ta.doc_session');
+      sourceFile = null; segments = null; canExport = false; exportBtn.hidden = true;
+      chunks = []; chunkStates.length = 0;
+      paste.value = ''; paste.readOnly = false;
+      outWrap.dataset.text = '';
+      outText.textContent = '译文会显示在这里（点“开始翻译”后生成）。';
+      chunksCard.hidden = true; summaryBox.hidden = true; glossaryBox.hidden = true;
+      barWrap.hidden = true; docGlossary = null;
+      renderChunks();
+      status.textContent = '已开始新文档：上传或粘贴全文后开始。';
+      runBtn.disabled = true;
+    };
+    activeActions().replaceChildren(runBtn, exportBtn, newDocBtn);
     const prefBits = [
       `${t.source} → ${t.target}`,
       `范围 ${state.brand}/${state.version}/${state.project}`,
@@ -1580,7 +1693,44 @@
       glossaryBox,
       chunksCard,
       summaryBox,
-      outWrap);
+      outWrap,
+      docHistorySlot);
+
+    // 恢复上次文档翻译会话（刷新页面不丢译文与过程）
+    async function restoreDocSession() {
+      if (!docSessionId) return;
+      try {
+        const s = await api(`/api/doc-sessions/${encodeURIComponent(docSessionId)}`);
+        if (!s || !s.chunks || !s.chunks.length) return;
+        paste.value = s.source_text || s.chunks.map((c) => c.text).join('\n\n');
+        chunks = s.chunks.map((c) => c.text);
+        chunkStates.length = 0;
+        s.chunks.forEach((c) => chunkStates.push({
+          status: c.status || 'queued', translation: c.translation || '',
+          error: c.error || '', steps: c.steps || [], result: c.result || null,
+        }));
+        fileInput.dataset.name = (s.filename || 'translated').replace(/\.[^.]+$/, '');
+        chunksCard.hidden = !chunks.length;
+        renderChunks();
+        const out = chunkStates.map((st) => st.translation || '');
+        outWrap.hidden = false;
+        outWrap.dataset.text = out.join('\n\n');
+        outText.textContent = outWrap.dataset.text || '译文会显示在这里（点“开始翻译”后生成）。';
+        if (chunkStates.some((st) => st.status === 'done')) setBar(chunks.length, chunks.length);
+        renderSummary();
+        runBtn.disabled = !chunks.length;
+        status.textContent = `已恢复上次文档翻译：${s.filename || '（粘贴文本）'} · ${chunks.length} 段（${(s.updated_at || '').slice(0, 16).replace('T', ' ')}）`;
+        refreshGlossary();
+      } catch (_) {
+        docSessionId = null; localStorage.removeItem('ta.doc_session');
+      }
+    }
+    async function refreshDocHistory() {
+      const card = await buildDocSessionsCard();
+      docHistorySlot.replaceChildren(...(card ? [card] : []));
+    }
+    await restoreDocSession();
+    refreshDocHistory();
   }
 
   const routes = {
@@ -1667,11 +1817,16 @@
       }, `${persona.name} · ${persona.lang_pair === '*' ? '通用' : persona.lang_pair}${persona.origin.startsWith('plugin:') ? ' · 插件' : ''}`))
     );
 
+    let sessionSaveTimer = null;
+    const queueSaveSession = () => {
+      clearTimeout(sessionSaveTimer);
+      sessionSaveTimer = setTimeout(saveTranslateSession, 400);
+    };
     const textArea = el('textarea', {
       class: 'input agent-input',
       placeholder: '粘贴 ERP 技术文档、报错信息或客户群聊内容…\n例如：保存凭证时提示"成本中心未启用"，请联系系统管理员。',
       spellcheck: 'false',
-      oninput: (e) => { t.text = e.target.value; counter.textContent = `${e.target.value.length} 字符`; },
+      oninput: (e) => { t.text = e.target.value; counter.textContent = `${e.target.value.length} 字符`; queueSaveSession(); },
     }, t.text);
 
     const counter = el('span', { class: 'small muted' }, `${t.text.length} 字符`);
@@ -1903,10 +2058,20 @@
           el('p', { class: 'card-sub' }, '一个窗口：输入原文，后台逐步检索/规划/起草/校订/守卫，最终译文直接写在下面。')),
         el('div', { class: 'row row-tight', style: 'min-height:30px;align-items:center' },
           el('button', {
+            class: 'btn sm ghost', title: '清空当前原文/译文/过程，开始新的翻译会话',
+            onclick: () => {
+              t.text = ''; t.result = null; t.run = null; t.busy = false;
+              clearTranslateSession();
+              state.lastLoadedHistory = null;
+              renderView();
+              toast('已开始新会话');
+            },
+          }, '＋ 新会话'),
+          el('button', {
             class: 'btn sm ghost', title: '交换语言', onclick: () => {
               const tmp = t.source; t.source = t.target; t.target = tmp;
               savePref({ source: t.source, target: t.target });
-              t.result = null; updatePaneFonts(); renderView();
+              t.result = null; saveTranslateSession(); updatePaneFonts(); renderView();
             },
           }, '⇄ 交换语言')
         )
@@ -1990,7 +2155,9 @@
         () => domainSuggestions().map((d) => ({ value: d, label: '' })));
     }
     if (t.result) renderAgentResultInto(answer, t.result);
+    else answer.replaceChildren(el('p', { class: 'small muted', style: 'margin:0;padding:10px 2px' }, '译文会显示在这里（点“开始智能翻译”后生成）。'));
     if (t.run && t.run.steps && t.run.steps.length) renderStepsInto(trajectory, t.run.steps);
+    else if (!t.run || !t.run.steps || !t.run.steps.length) trajectory.replaceChildren(el('p', { class: 'small muted', style: 'margin:0;padding:10px 2px' }, '思考过程与引用的知识会逐步显示在这里。'));
 
     if (!state.overview || state.overview.stats.terms === 0) {
       view.append(el('p', { class: 'small muted', style: 'margin:14px 4px 0' },
@@ -2140,7 +2307,8 @@
     runBtn.textContent = '运行中…';
     statusLine.textContent = '已提交到后台智能体，正在逐步执行…';
     trajectory.replaceChildren();
-    answer.replaceChildren();
+    answer.replaceChildren(el('p', { class: 'small muted', style: 'margin:0;padding:10px 2px' }, '翻译中…'));
+    saveTranslateSession();
     try {
       const started = await api('/api/agent/translate', {
         method: 'POST',
@@ -2161,9 +2329,11 @@
         const run = await api(`/api/agent/runs/${encodeURIComponent(runId)}`);
         t.run = run;
         renderStepsInto(trajectory, run.steps || []);
+        saveTranslateSession();
         if (run.status === 'done') {
           t.result = run.result;
           t.busy = false;
+          saveTranslateSession();
           statusLine.textContent = '运行完成。最终译文如下。';
           renderAgentResultInto(answer, run.result);
           // Re-enable the result buttons: they were created disabled before
@@ -2177,6 +2347,7 @@
         }
         if (run.status === 'error') {
           t.busy = false;
+          saveTranslateSession();
           statusLine.textContent = `运行失败：${run.error || '未知错误'}`;
           toast(run.error || '运行失败', true);
           break;
@@ -4360,6 +4531,7 @@
     buildDrawerTabs();
     applyTheme(currentTheme());
     applyFonts();
+    loadTranslateSession();
     if (isMini) {
       // 小窗模式：只渲染迷你翻译界面，跳过完整界面装配（状态从本机/默认值来）
       document.body.classList.add('mini-mode');

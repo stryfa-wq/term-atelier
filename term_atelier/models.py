@@ -95,6 +95,23 @@ class Document(_Base):
     created_at: str = ""
 
 
+class DocSession(_Base):
+    """One document-translation session (survives refresh + shown in history)."""
+
+    id: str = ""
+    filename: str = ""
+    brand: str = "*"
+    version: str = "*"
+    project: str = "*"
+    source_lang: str = "zh"
+    target_lang: str = "en"
+    source_text: str = ""
+    # Each chunk: {text, translation, status, error, steps, result}
+    chunks: list[dict[str, Any]] = Field(default_factory=list)
+    created_at: str = ""
+    updated_at: str = ""
+
+
 class Product(_Base):
     """A product line (brand) the workbench can scope terms/personas to."""
 

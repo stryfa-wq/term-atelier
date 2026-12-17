@@ -16,6 +16,7 @@ from typing import Iterator
 
 from .models import (
     Correction,
+    DocSession,
     Document,
     HistoryEntry,
     Persona,
@@ -100,6 +101,22 @@ CREATE TABLE IF NOT EXISTS documents (
     created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_documents_lookup ON documents(brand, version);
+
+CREATE TABLE IF NOT EXISTS doc_sessions (
+    id TEXT PRIMARY KEY,
+    filename TEXT NOT NULL DEFAULT '',
+    brand TEXT NOT NULL,
+    version TEXT NOT NULL,
+    project TEXT NOT NULL DEFAULT '*',
+    source_lang TEXT NOT NULL,
+    target_lang TEXT NOT NULL,
+    source_text TEXT NOT NULL DEFAULT '',
+    chunks_json TEXT NOT NULL DEFAULT '[]',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_doc_sessions_lookup
+    ON doc_sessions(brand, version, created_at);
 
 CREATE TABLE IF NOT EXISTS history (
     id TEXT PRIMARY KEY,
@@ -803,6 +820,83 @@ class Store:
                 "SELECT * FROM documents WHERE id = ?", (document_id,)
             ).fetchone()
         return self._document(row) if row else None
+
+    # ----------------------------------------------------------- doc sessions
+    @staticmethod
+    def _doc_session(row: sqlite3.Row) -> DocSession:
+        return DocSession(
+            id=row["id"],
+            filename=row["filename"],
+            brand=row["brand"],
+            version=row["version"],
+            project=row["project"] if "project" in row.keys() else GENERIC,
+            source_lang=row["source_lang"],
+            target_lang=row["target_lang"],
+            source_text=row["source_text"],
+            chunks=json.loads(row["chunks_json"] or "[]"),
+            created_at=row["created_at"],
+            updated_at=row["updated_at"],
+        )
+
+    def save_doc_session(self, session: DocSession) -> DocSession:
+        now = now_iso()
+        existing = self.get_doc_session(session.id) if session.id else None
+        record = session.model_copy(
+            update={
+                "id": session.id or _new_id("docses"),
+                "created_at": existing.created_at if existing else (session.created_at or now),
+                "updated_at": now,
+            }
+        )
+        payload = (
+            record.filename, record.brand, record.version, record.project or GENERIC,
+            record.source_lang, record.target_lang, record.source_text,
+            json.dumps(record.chunks, ensure_ascii=False),
+            record.created_at, record.updated_at, record.id,
+        )
+        with self._connect() as conn:
+            conn.execute(
+                """INSERT INTO doc_sessions (filename, brand, version, project,
+                   source_lang, target_lang, source_text, chunks_json, created_at,
+                   updated_at, id)
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?)
+                   ON CONFLICT(id) DO UPDATE SET
+                     filename=excluded.filename, brand=excluded.brand,
+                     version=excluded.version, project=excluded.project,
+                     source_lang=excluded.source_lang, target_lang=excluded.target_lang,
+                     source_text=excluded.source_text, chunks_json=excluded.chunks_json,
+                     updated_at=excluded.updated_at""",
+                payload,
+            )
+        return record
+
+    def list_doc_sessions(
+        self, brand: str | None = None, version: str | None = None,
+        project: str | None = None, limit: int = 30,
+    ) -> list[DocSession]:
+        sql = "SELECT * FROM doc_sessions WHERE 1=1"
+        params: list = []
+        sql = _scope_where(
+            sql, params, brand=brand, version=version, project=project,
+            include_generic=True,
+        )
+        sql += " ORDER BY updated_at DESC LIMIT ?"
+        params.append(max(1, min(limit, 200)))
+        with self._connect() as conn:
+            rows = conn.execute(sql, params).fetchall()
+        return [self._doc_session(row) for row in rows]
+
+    def get_doc_session(self, session_id: str) -> DocSession | None:
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT * FROM doc_sessions WHERE id = ?", (session_id,)
+            ).fetchone()
+        return self._doc_session(row) if row else None
+
+    def delete_doc_session(self, session_id: str) -> bool:
+        with self._connect() as conn:
+            cursor = conn.execute("DELETE FROM doc_sessions WHERE id = ?", (session_id,))
+            return cursor.rowcount > 0
 
     # ------------------------------------------------------------- retrieval
     def retrieve_terms(
