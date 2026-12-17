@@ -197,12 +197,39 @@
     settings: { eyebrow: 'SETTINGS', title: '设置', sub: '推理后端只认 OpenAI 兼容协议：Ollama、llama.cpp、vLLM 或云端 API，换引擎只改地址和模型名。' },
   };
 
-  function setChrome(view) {
+  const DRAWER_VIEWS = new Set(['learn', 'terms', 'corrections', 'personas', 'plugins', 'history', 'settings']);
+  const DRAWER_TABS = [
+    ['learn', '学习'], ['terms', '术语表'], ['corrections', '纠错记忆'],
+    ['personas', '人设'], ['plugins', '插件市场'], ['history', '历史对话'], ['settings', '设置'],
+  ];
+
+  function drawerOpen() { return DRAWER_VIEWS.has(state.view); }
+  function activeView() { return drawerOpen() ? $('#drawer-body') : document.getElementById('view'); }
+  function activeActions() { return drawerOpen() ? $('#drawer-actions') : document.getElementById('page-actions'); }
+
+  function buildDrawerTabs() {
+    $('#drawer-tabs').replaceChildren(...DRAWER_TABS.map(([key, label]) => el('a',
+      { href: `#/${key}`, 'data-view': key }, label,
+      key === 'learn' ? el('span', { class: 'nav-badge', id: 'badge-pending', hidden: true }) : null)));
+  }
+
+  function setDrawerChrome(view) {
     const meta = VIEW_META[view] || VIEW_META.translate;
+    $('#drawer-eyebrow').textContent = meta.eyebrow;
+    $('#drawer-title').textContent = meta.title;
+    $$('#drawer-tabs a').forEach((a) => a.classList.toggle('active', a.dataset.view === view));
+  }
+
+  function closeDrawer() { location.hash = '#/translate'; }
+
+  function setChrome(view) {
+    const inDrawer = DRAWER_VIEWS.has(view);
+    const meta = VIEW_META[inDrawer ? 'translate' : view] || VIEW_META.translate;
     $('#page-eyebrow').textContent = meta.eyebrow;
     $('#page-title').textContent = meta.title;
     $('#page-sub').textContent = meta.sub;
     $$('.nav a').forEach((link) => link.classList.toggle('active', link.dataset.view === view));
+    if (inDrawer) setDrawerChrome(view);
   }
 
   async function refreshOverview() {
@@ -367,7 +394,7 @@
   async function renderHistory() {
     await refreshHistory();
     const h = state.history;
-    $('#page-actions').replaceChildren(
+    activeActions().replaceChildren(
       el('button', {
         class: 'btn primary', title: '从历史对话与已启用纠错中提炼一个可编辑人设',
         onclick: (event) => distillPersona(event.target),
@@ -434,7 +461,7 @@
           }, '删除')),
       )))
     )) : emptyBlock('还没有翻译记录', '到「翻译」页跑一次，这里就会自动留档每一次原文与译文。');
-    $('#view').replaceChildren(
+    activeView().replaceChildren(
       el('section', { class: 'card' }, filter),
       el('section', { class: 'card card-flush' }, table),
     );
@@ -459,13 +486,25 @@
 
   async function navigate() {
     state.view = currentView();
+    if (DRAWER_VIEWS.has(state.view)) state.lastDrawerView = state.view;
     setChrome(state.view);
-    $('#page-actions').replaceChildren();
-    $('#view').replaceChildren(el('div', { class: 'empty' }, '加载中…'));
+    const open = DRAWER_VIEWS.has(state.view);
+    const drawer = $('#drawer');
+    const mask = $('#drawer-mask');
+    if (open) {
+      drawer.hidden = false;
+      mask.hidden = false;
+      requestAnimationFrame(() => drawer.classList.add('open'));
+    } else {
+      drawer.classList.remove('open');
+      window.setTimeout(() => { drawer.hidden = true; mask.hidden = true; }, 240);
+    }
+    activeActions().replaceChildren();
+    activeView().replaceChildren(el('div', { class: 'empty' }, '加载中…'));
     try {
       await routes[state.view]();
     } catch (error) {
-      $('#view').replaceChildren(el('div', { class: 'card' },
+      activeView().replaceChildren(el('div', { class: 'card' },
         el('div', { class: 'empty' },
           el('strong', {}, '这一页没有加载出来'),
           error.message || String(error),
@@ -496,7 +535,7 @@
 
   async function renderTranslate() {
     const t = state.translate;
-    const view = $('#view');
+    const view = activeView();
     await refreshModels();
 
     const sourceSelect = el('select', { onchange: (e) => { t.source = e.target.value; refreshModelTag(); } }, langOptions(t.source));
@@ -597,9 +636,10 @@
       )
     );
 
-    const options = el('section', { class: 'card' },
-      el('div', { class: 'card-head' }, el('div', {}, el('h2', { class: 'card-title' }, '翻译偏好'))),
-      el('div', { class: 'row', style: 'align-items:flex-end' },
+    // 偏好收进翻译窗口内部，主页只剩一个干净的翻译界面
+    const prefs = el('details', { class: 'prompt', style: 'margin-top:12px' },
+      el('summary', {}, '翻译偏好（人设 / 业务域）——一般不用动，自动选择就能用'),
+      el('div', { class: 'row', style: 'margin-top:10px;align-items:flex-end' },
         el('label', { class: 'field' }, el('span', { class: 'lbl' }, '人设'), personaSelect),
         el('label', { class: 'field' }, el('span', { class: 'lbl' }, '业务域（可选）'),
           el('input', { class: 'input', placeholder: '如 财务 / 供应链 / 平台', value: t.domain,
@@ -607,16 +647,15 @@
         )
       )
     );
+    windowCard.append(prefs);
 
-    view.replaceChildren(windowCard, options);
+    view.replaceChildren(windowCard);
     if (t.result) renderAgentResultInto(answer, t.result);
     if (t.run && t.run.steps && t.run.steps.length) renderStepsInto(trajectory, t.run.steps);
 
     if (!state.overview || state.overview.stats.terms === 0) {
-      view.append(el('div', { class: 'card' },
-        el('p', { class: 'muted mt-0' }, `当前范围 ${state.brand} · ${state.version} 还没有术语。`),
-        el('p', { class: 'muted' }, '先到「学习」导入术语文档，或到「术语表」手工添加几条。')
-      ));
+      view.append(el('p', { class: 'small muted', style: 'margin:14px 4px 0' },
+        `当前范围 ${state.brand} · ${state.version} 还没有术语——点左上角「工作台」到「学习」导入文档，或在「术语表」手工添加。`));
     }
   }
 
@@ -863,7 +902,7 @@
   // =================================================================== learn
   async function renderLearn() {
     const l = state.learn;
-    const view = $('#view');
+    const view = activeView();
     const examples = l.examples.length ? l.examples : await api('/api/examples').catch(() => []);
     l.examples = examples;
 
@@ -1238,7 +1277,7 @@
     if (t.q.trim()) params.set('q', t.q.trim());
     t.items = await api(`/api/terms?${params}`);
     t.loaded = true;
-    $('#page-actions').replaceChildren(
+    activeActions().replaceChildren(
       el('button', { class: 'btn primary', onclick: () => openTermModal() }, '新增术语')
     );
     const filter = el('div', { class: 'row', style: 'align-items:flex-end' },
@@ -1275,7 +1314,7 @@
         )
       )))
     )) : emptyBlock('这个范围还没有术语', '点右上角“新增术语”，或到「学习」导入文档自动抽取。');
-    $('#view').replaceChildren(
+    activeView().replaceChildren(
       el('section', { class: 'card' }, filter),
       el('section', { class: 'card card-flush' }, table),
     );
@@ -1369,7 +1408,7 @@
     if (c.q.trim()) params.set('q', c.q.trim());
     c.items = await api(`/api/corrections?${params}`);
     c.loaded = true;
-    $('#page-actions').replaceChildren(
+    activeActions().replaceChildren(
       el('button', { class: 'btn primary', onclick: () => openCorrectionModal() }, '新增纠错')
     );
     const filter = el('div', { class: 'row', style: 'align-items:flex-end' },
@@ -1405,7 +1444,7 @@
         )
       )))
     )) : emptyBlock('还没有纠错记忆', '点右上角“新增纠错”，或在翻译页对译文点“这译法不对…”。');
-    $('#view').replaceChildren(
+    activeView().replaceChildren(
       el('section', { class: 'card' }, filter),
       el('section', { class: 'card card-flush' }, table),
     );
@@ -1485,7 +1524,7 @@
 
   async function renderPersonas() {
     await refreshPersonas();
-    $('#page-actions').replaceChildren(
+    activeActions().replaceChildren(
       el('button', { class: 'btn primary', onclick: () => openPersonaModal() }, '新建人设'),
       el('button', {
         class: 'btn', title: '从历史对话与已启用纠错中提炼一个可编辑人设',
@@ -1539,7 +1578,7 @@
         )
       ));
     }
-    $('#view').replaceChildren(grid);
+    activeView().replaceChildren(grid);
   }
 
   // ================================================================== plugins
@@ -1550,7 +1589,7 @@
     let market = [];
     try { market = (await api('/api/marketplace')).plugins || []; } catch (_) { /* market optional */ }
 
-    $('#page-actions').replaceChildren(
+    activeActions().replaceChildren(
       el('button', { class: 'btn', onclick: () => openPluginEditor(null) }, '＋ 新建插件'),
       el('button', {
         class: 'btn', onclick: async () => {
@@ -1647,7 +1686,7 @@
         el('p', { class: 'small', style: 'margin:0' },
           '③ 在下方「插件市场」一键安装官方术语包 / 语向包。三种方式保存后都无需重启，即时生效。'),
       ));
-    $('#view').replaceChildren(
+    activeView().replaceChildren(
       el('section', { class: 'card' },
         el('div', { class: 'card-head' },
           el('div', {}, el('h2', { class: 'card-title' }, '我的插件'),
@@ -2270,7 +2309,7 @@
         el('div', { class: 'row row-tight', style: 'align-items:center' }, retrievalSaveBtn),
       ));
 
-    $('#view').replaceChildren(
+    activeView().replaceChildren(
       modelsCard,
       taskCard,
       knowledgeCard,
@@ -2361,6 +2400,16 @@
 
   // ================================================================== boot
   async function boot() {
+    buildDrawerTabs();
+    $('#open-drawer').addEventListener('click', () => {
+      location.hash = state.lastDrawerView && DRAWER_VIEWS.has(state.lastDrawerView)
+        ? `#/${state.lastDrawerView}` : '#/learn';
+    });
+    $('#drawer-close').addEventListener('click', closeDrawer);
+    $('#drawer-mask').addEventListener('click', closeDrawer);
+    window.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && drawerOpen() && !$('#modal').open) closeDrawer();
+    });
     syncScope();
     $('#scope-brand').value = state.brand;
     $('#scope-version').value = state.version;

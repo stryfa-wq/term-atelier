@@ -140,6 +140,10 @@ Windows 推荐 Ollama 或 llama.cpp；需要 vLLM 高并发时在 Linux / WSL2 �
 
 也可用环境变量覆盖配置：`TERM_ATELIER_BACKEND`、`TERM_ATELIER_BASE_URL`、`TERM_ATELIER_API_KEY`、`TERM_ATELIER_MODEL`、`TERM_ATELIER_DATA`。
 
+## 界面：主页只做翻译
+
+打开就是干净的翻译主页：语言对、原文、译文与思考过程，其余全部收进左上角「工作台」抽屉（学习 / 术语表 / 纠错记忆 / 人设 / 插件市场 / 历史对话 / 设置），点开关闭、Esc 或点遮罩关闭；地址栏直达某页（如 `#/terms`）会自动展开抽屉定位到对应页签。
+
 ## 知识检索：先筛后喂，不整库灌给模型
 
 翻译时程序先把知识库过一遍，只把**相关的一小撮**注入提示词：

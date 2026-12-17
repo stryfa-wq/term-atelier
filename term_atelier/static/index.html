@@ -30,13 +30,9 @@
 
       <nav class="nav" aria-label="主导航">
         <a href="#/translate" data-view="translate"><span class="nav-idx">01</span>翻译</a>
-        <a href="#/learn" data-view="learn"><span class="nav-idx">02</span>学习<span class="nav-badge" id="badge-pending" hidden></span></a>
-        <a href="#/terms" data-view="terms"><span class="nav-idx">03</span>术语表</a>
-        <a href="#/corrections" data-view="corrections"><span class="nav-idx">04</span>纠错记忆</a>
-        <a href="#/personas" data-view="personas"><span class="nav-idx">05</span>人设</a>
-        <a href="#/plugins" data-view="plugins"><span class="nav-idx">06</span>插件市场</a>
-        <a href="#/history" data-view="history"><span class="nav-idx">07</span>历史对话</a>
-        <a href="#/settings" data-view="settings"><span class="nav-idx">08</span>设置</a>
+        <button type="button" class="nav-drawer-btn" id="open-drawer">
+          <span class="nav-idx">⌗</span>工作台<span class="nav-badge" id="badge-pending" hidden></span>
+        </button>
       </nav>
 
       <div class="rail-foot">
@@ -58,6 +54,22 @@
       </header>
       <div id="view" class="view"></div>
     </main>
+
+    <div id="drawer-mask" class="drawer-mask" hidden></div>
+    <aside id="drawer" class="drawer" hidden aria-label="工作台抽屉">
+      <header class="drawer-head">
+        <div>
+          <p class="eyebrow" id="drawer-eyebrow">WORKBENCH</p>
+          <h2 id="drawer-title">工作台</h2>
+        </div>
+        <div class="row row-tight">
+          <div class="page-actions" id="drawer-actions"></div>
+          <button type="button" class="icon-btn" id="drawer-close" aria-label="关闭工作台">✕</button>
+        </div>
+      </header>
+      <nav class="drawer-tabs" id="drawer-tabs" aria-label="工作台页签"></nav>
+      <div id="drawer-body" class="view drawer-body"></div>
+    </aside>
   </div>
 
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
