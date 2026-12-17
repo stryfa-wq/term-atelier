@@ -51,6 +51,7 @@ def cmd_translate(args: argparse.Namespace) -> int:
         target_lang=args.target,
         brand=args.brand,
         version=args.version,
+        project=args.project,
         domain=args.domain,
         persona_id=args.persona,
         show_prompt=args.show_prompt,
@@ -74,6 +75,7 @@ def cmd_teach(args: argparse.Namespace) -> int:
         good_translation=args.good,
         brand=args.brand,
         version=args.version,
+        project=args.project,
         source_lang=args.source,
         target_lang=args.target,
         domain=args.domain,
@@ -91,6 +93,7 @@ def cmd_term(args: argparse.Namespace) -> int:
             TermEntry(
                 brand=args.brand,
                 version=args.version,
+                project=args.project,
                 source_lang=args.source,
                 target_lang=args.target,
                 domain=args.domain,
@@ -104,7 +107,8 @@ def cmd_term(args: argparse.Namespace) -> int:
         _print_json(item)
     elif args.term_cmd == "list":
         items = store.list_terms(
-            args.brand, args.version, args.source, args.target, args.status, args.query
+            args.brand, args.version, args.source, args.target, args.status, args.query,
+            project=args.project,
         )
         _print_json(items)
     elif args.term_cmd == "approve":
@@ -118,8 +122,10 @@ def cmd_term(args: argparse.Namespace) -> int:
 
 def cmd_review(args: argparse.Namespace) -> int:
     store, _ = create_app_context(Path(args.data_dir) if args.data_dir else None)
-    terms = store.list_terms(args.brand, args.version, status="candidate")
-    corrections = store.list_corrections(args.brand, args.version, status="candidate")
+    terms = store.list_terms(args.brand, args.version, status="candidate", project=args.project)
+    corrections = store.list_corrections(
+        args.brand, args.version, status="candidate", project=args.project
+    )
     _print_json(
         {
             "terms": [item.model_dump(mode="json") for item in terms],
@@ -137,6 +143,7 @@ def cmd_learn(args: argparse.Namespace) -> int:
             content=content,
             brand=args.brand,
             version=args.version,
+            project=args.project,
             title=args.title or Path(args.file).name,
             kind=args.kind,
             source_lang=args.source,
@@ -164,6 +171,7 @@ def cmd_persona(args: argparse.Namespace) -> int:
             id=existing.id,
             brand=existing.brand,
             version=existing.version,
+            project=existing.project,
             name=args.name or existing.name,
             lang_pair=existing.lang_pair,
             tone=existing.tone,
@@ -222,6 +230,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_translate.add_argument("--target", default="en")
     p_translate.add_argument("--brand", default="kingdee_cloud_star")
     p_translate.add_argument("--version", default="v8")
+    p_translate.add_argument("--project", default="*", help="项目 id；* = 通用（默认）")
     p_translate.add_argument("--domain")
     p_translate.add_argument("--persona")
     p_translate.add_argument("--show-prompt", action="store_true")
@@ -236,6 +245,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_teach.add_argument("--target", default="en")
     p_teach.add_argument("--brand", default="kingdee_cloud_star")
     p_teach.add_argument("--version", default="v8")
+    p_teach.add_argument("--project", default="*")
     p_teach.add_argument("--domain")
     p_teach.add_argument("--note")
     p_teach.add_argument("--approve", action="store_true")
@@ -250,6 +260,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_add.add_argument("--target", default="en")
     p_add.add_argument("--brand", default="kingdee_cloud_star")
     p_add.add_argument("--version", default="v8")
+    p_add.add_argument("--project", default="*")
     p_add.add_argument("--domain")
     p_add.add_argument("--alias", action="append")
     p_add.add_argument("--note")
@@ -258,6 +269,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_list = term_sub.add_parser("list")
     p_list.add_argument("--brand", default="kingdee_cloud_star")
     p_list.add_argument("--version", default="v8")
+    p_list.add_argument("--project", default="*")
     p_list.add_argument("--source")
     p_list.add_argument("--target")
     p_list.add_argument("--status")
@@ -273,6 +285,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_review = sub.add_parser("review", help="列出待审核候选")
     p_review.add_argument("--brand", default="kingdee_cloud_star")
     p_review.add_argument("--version", default="v8")
+    p_review.add_argument("--project", default="*")
     p_review.set_defaults(func=cmd_review)
 
     p_learn = sub.add_parser("learn", help="从文件学习候选术语/纠错")
@@ -283,6 +296,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_learn.add_argument("--target", default="en")
     p_learn.add_argument("--brand", default="kingdee_cloud_star")
     p_learn.add_argument("--version", default="v8")
+    p_learn.add_argument("--project", default="*")
     p_learn.add_argument("--domain")
     p_learn.set_defaults(func=cmd_learn)
 

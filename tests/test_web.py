@@ -61,7 +61,8 @@ def test_health_and_overview(client: TestClient):
     assert overview["stats"]["terms"] > 0
     assert overview["stats"]["personas"] >= 8
     assert overview["stats"]["plugins"] == 5
-    assert {"brand": "kingdee_cloud_star", "version": "v8"} in overview["scopes"]
+    assert {"brand": "kingdee_cloud_star", "version": "v8", "project": "*"} in overview["scopes"]
+    assert "projects" in overview and "default_project" in overview
 
 
 def test_translate_demo_mode_returns_guarded_result(client: TestClient):

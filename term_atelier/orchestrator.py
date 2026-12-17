@@ -54,11 +54,11 @@ class Orchestrator:
         pair = lang_pair(request.source_lang, request.target_lang)
         term_hits = self.store.retrieve_terms(
             request.brand, request.version, request.source_lang, request.target_lang,
-            request.text, request.domain,
+            request.text, request.domain, project=request.project,
         )
         memory_hits = self.store.retrieve_corrections(
             request.brand, request.version, request.source_lang, request.target_lang,
-            request.text, request.domain,
+            request.text, request.domain, project=request.project,
         )
         plugins = self.plugins.enabled_for(
             brand=request.brand, version=request.version,
@@ -105,6 +105,7 @@ class Orchestrator:
             for ref_id, _score in self.knowledge.search(
                 KIND_TERM, request.brand, request.version, pair, request.text,
                 top_k=retrieval.vector_top_k, min_score=retrieval.vector_min_score,
+                project=request.project,
             ):
                 if ref_id in known:
                     continue
@@ -116,6 +117,7 @@ class Orchestrator:
             for ref_id, _score in self.knowledge.search(
                 KIND_CORRECTION, request.brand, request.version, pair, request.text,
                 top_k=retrieval.vector_top_k, min_score=retrieval.vector_min_score,
+                project=request.project,
             ):
                 if ref_id in known_memory:
                     continue
@@ -176,7 +178,7 @@ class Orchestrator:
         recent = self.store.list_history(
             brand=request.brand, version=request.version,
             source_lang=request.source_lang, target_lang=request.target_lang,
-            limit=200,
+            limit=200, project=request.project,
         )
         candidates = [entry for entry in recent if entry.final_text.strip() and entry.source_text.strip()]
         if not candidates:
@@ -185,7 +187,7 @@ class Orchestrator:
         if self.knowledge.enabled():
             scored = self.knowledge.search(
                 KIND_HISTORY, request.brand, request.version, pair, request.text,
-                top_k=limit * 3, min_score=0.25,
+                top_k=limit * 3, min_score=0.25, project=request.project,
             )
         if not scored:
             scored = self.knowledge.lexical_similar(
@@ -247,7 +249,7 @@ class Orchestrator:
         return TranslationResult(
             translation=guarded,
             source_lang=request.source_lang, target_lang=request.target_lang,
-            brand=request.brand, version=request.version,
+            brand=request.brand, version=request.version, project=request.project,
             memory_hits=memory_hits, term_hits=term_hits, persona=context["persona"],
             guard_status=status, guard_notes=notes,
             backend=_effective_backend_name(self.backend),
@@ -330,6 +332,7 @@ class Orchestrator:
             entry = self.store.add_history(HistoryEntry(
                 brand=request.brand,
                 version=request.version,
+                project=request.project,
                 source_lang=request.source_lang,
                 target_lang=request.target_lang,
                 domain=request.domain,
@@ -366,10 +369,12 @@ class Orchestrator:
         entries = self.store.list_history(
             request.brand, request.version,
             request.source_lang, request.target_lang, limit=request.limit,
+            project=request.project,
         )
         corrections = self.store.list_corrections(
             request.brand, request.version,
             request.source_lang, request.target_lang, status="approved",
+            project=request.project,
         )
         if not entries and not corrections:
             raise ValueError(
@@ -429,7 +434,9 @@ class Orchestrator:
             "(or unedited pairs if none were edited)."
         )
         user = (
-            f"Scope: {request.brand} {request.version}, {request.source_lang} -> {request.target_lang}.\n\n"
+            f"Scope: {request.brand} {request.version}"
+            + (f" project {request.project}" if request.project != "*" else "")
+            + f", {request.source_lang} -> {request.target_lang}.\n\n"
             f"Translation pairs:\n{pair_lines}\n\n"
             f"Approved corrections:\n{correction_lines}"
         )
@@ -458,6 +465,7 @@ class Orchestrator:
         return Persona(
             brand=request.brand,
             version=request.version,
+            project=request.project,
             name=name[:40],
             lang_pair=f"{request.source_lang}-{request.target_lang}",
             tone=tone,
@@ -496,6 +504,7 @@ class Orchestrator:
         return Persona(
             brand=request.brand,
             version=request.version,
+            project=request.project,
             name=name[:40],
             lang_pair=pair,
             tone="formal",
@@ -535,6 +544,10 @@ class Orchestrator:
                 total += 2
             elif persona.version == "*":
                 total += 1
+            if persona.project == request.project:
+                total += 2
+            elif persona.project == "*":
+                total += 1
             if persona.lang_pair == pair:
                 total += 3
             elif persona.lang_pair == "*":
@@ -548,6 +561,7 @@ class Orchestrator:
             persona for persona in candidates
             if persona.brand in (request.brand, "*")
             and persona.version in (request.version, "*")
+            and persona.project in (request.project, "*")
             and pair_matches(persona.lang_pair, pair)
         ]
         if not eligible:
@@ -564,6 +578,7 @@ class Orchestrator:
         good_translation: str,
         brand: str,
         version: str,
+        project: str = "*",
         source_lang: str = "zh",
         target_lang: str = "en",
         domain: str | None = None,
@@ -574,6 +589,7 @@ class Orchestrator:
             Correction(
                 brand=brand,
                 version=version,
+                project=project,
                 source_lang=source_lang,
                 target_lang=target_lang,
                 domain=domain,
@@ -595,6 +611,7 @@ class Orchestrator:
         target_term: str,
         brand: str,
         version: str,
+        project: str = "*",
         source_lang: str = "zh",
         target_lang: str = "en",
         domain: str | None = None,
@@ -606,6 +623,7 @@ class Orchestrator:
             TermEntry(
                 brand=brand,
                 version=version,
+                project=project,
                 source_lang=source_lang,
                 target_lang=target_lang,
                 domain=domain,
@@ -633,6 +651,7 @@ class Orchestrator:
             id=payload.id or "",
             brand=payload.brand,
             version=payload.version,
+            project=payload.project,
             name=payload.name,
             lang_pair=payload.lang_pair,
             tone=payload.tone,

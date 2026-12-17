@@ -106,7 +106,15 @@ def create_app(data_dir: Path | None = None, plugin_root: Path | None = None) ->
         )
         plugins = state.plugin_manager().all()
         scopes = set(state.store.list_scopes())
-        scopes.add((state.config.default_brand, state.config.default_version))
+        scopes.add((state.config.default_brand, state.config.default_version,
+                    state.config.default_project))
+        # Projects: configured ones plus any that only appear in stored data.
+        configured = {p.id: p for p in state.config.projects}
+        projects = [p.model_dump(mode="json") for p in state.config.projects]
+        for extra in state.store.list_projects():
+            if extra not in configured:
+                projects.append({"id": extra, "name": "", "brands": ["*"], "domains": [], "note": ""})
+        projects.sort(key=lambda p: p["id"])
         # Live routing view for the rail pill: which model will actually be
         # used (hand-picked profile, auto-detected local endpoint, or default).
         backend_status: dict[str, Any] | None = None
@@ -119,12 +127,15 @@ def create_app(data_dir: Path | None = None, plugin_root: Path | None = None) ->
         return {
             "default_brand": state.config.default_brand,
             "default_version": state.config.default_version,
+            "default_project": state.config.default_project,
             "backend": state.config.backend.model_dump(mode="json"),
             "backend_status": backend_status,
             "products": [p.model_dump(mode="json") for p in state.config.products],
-            "brands": sorted({brand for brand, _ in scopes}),
+            "projects": projects,
+            "brands": sorted({brand for brand, _, _ in scopes}),
             "scopes": [
-                {"brand": brand, "version": version} for brand, version in sorted(scopes)
+                {"brand": brand, "version": version, "project": project}
+                for brand, version, project in sorted(scopes)
             ],
             "stats": {
                 "terms": len(terms),
@@ -165,15 +176,20 @@ def create_app(data_dir: Path | None = None, plugin_root: Path | None = None) ->
     def list_terms(
         brand: str,
         version: str,
+        project: str | None = None,
         source_lang: str | None = None,
         target_lang: str | None = None,
         status: str | None = None,
         q: str | None = None,
+        all_scopes: bool = False,
     ) -> list[dict[str, Any]]:
+        """Terms for a scope; "*" rows (通用) are always included unless all_scopes."""
+        if all_scopes:
+            brand = version = project = None
         return [
             item.model_dump(mode="json")
             for item in state.store.list_terms(
-                brand, version, source_lang, target_lang, status, q
+                brand, version, source_lang, target_lang, status, q, project=project
             )
         ]
 
@@ -206,15 +222,19 @@ def create_app(data_dir: Path | None = None, plugin_root: Path | None = None) ->
     def list_corrections(
         brand: str,
         version: str,
+        project: str | None = None,
         source_lang: str | None = None,
         target_lang: str | None = None,
         status: str | None = None,
         q: str | None = None,
+        all_scopes: bool = False,
     ) -> list[dict[str, Any]]:
+        if all_scopes:
+            brand = version = project = None
         return [
             item.model_dump(mode="json")
             for item in state.store.list_corrections(
-                brand, version, source_lang, target_lang, status, q
+                brand, version, source_lang, target_lang, status, q, project=project
             )
         ]
 
@@ -283,6 +303,7 @@ def create_app(data_dir: Path | None = None, plugin_root: Path | None = None) ->
     def list_history(
         brand: str | None = None,
         version: str | None = None,
+        project: str | None = None,
         source_lang: str | None = None,
         target_lang: str | None = None,
         q: str | None = None,
@@ -293,6 +314,7 @@ def create_app(data_dir: Path | None = None, plugin_root: Path | None = None) ->
         items = state.store.list_history(
             brand or None, version or None, source_lang or None, target_lang or None,
             limit=limit, offset=offset, query=q or None, edited_only=edited_only,
+            project=project or None,
         )
         return {
             "items": [item.model_dump(mode="json") for item in items],
@@ -318,6 +340,7 @@ def create_app(data_dir: Path | None = None, plugin_root: Path | None = None) ->
         correction = state.store.add_correction(Correction(
             brand=existing.brand,
             version=existing.version,
+            project=existing.project,
             source_lang=existing.source_lang,
             target_lang=existing.target_lang,
             domain=existing.domain,
@@ -394,10 +417,12 @@ def create_app(data_dir: Path | None = None, plugin_root: Path | None = None) ->
         return {"filename": filename, "text": text, "chars": len(text)}
 
     @app.get("/api/documents")
-    def list_documents(brand: str | None = None, version: str | None = None) -> list[dict[str, Any]]:
+    def list_documents(
+        brand: str | None = None, version: str | None = None, project: str | None = None,
+    ) -> list[dict[str, Any]]:
         return [
             item.model_dump(mode="json")
-            for item in state.store.list_documents(brand, version)
+            for item in state.store.list_documents(brand, version, project)
         ]
 
     # ------------------------------------------------------------- models

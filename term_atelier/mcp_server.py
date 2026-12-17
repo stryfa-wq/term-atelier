@@ -37,6 +37,7 @@ def translate_erp_text(
     target_lang: Annotated[str, Field(description="目标语言代码，如 en")] = "en",
     brand: Annotated[str, Field(description="品牌，如 kingdee_cloud_star")] = "kingdee_cloud_star",
     version: Annotated[str, Field(description="版本，如 v8")] = "v8",
+    project: Annotated[str, Field(description="项目 id；* = 通用（默认）")] = "*",
     domain: Annotated[str | None, Field(description="可选业务域，如 财务")] = None,
     persona_id: Annotated[str | None, Field(description="可选人设 id")] = None,
 ) -> str:
@@ -52,6 +53,7 @@ def translate_erp_text(
                 target_lang=target_lang,
                 brand=brand,
                 version=version,
+                project=project,
                 domain=domain,
                 persona_id=persona_id,
             )
@@ -70,6 +72,7 @@ def teach_correction(
     good_translation: Annotated[str, Field(description="认可译法")],
     brand: Annotated[str, Field(description="品牌")] = "kingdee_cloud_star",
     version: Annotated[str, Field(description="版本")] = "v8",
+    project: Annotated[str, Field(description="项目 id；* = 通用")] = "*",
     source_lang: Annotated[str, Field(description="源语言")] = "zh",
     target_lang: Annotated[str, Field(description="目标语言")] = "en",
     domain: Annotated[str | None, Field(description="可选业务域")] = None,
@@ -86,6 +89,7 @@ def teach_correction(
             good_translation=good_translation,
             brand=brand,
             version=version,
+            project=project,
             source_lang=source_lang,
             target_lang=target_lang,
             domain=domain,
@@ -102,6 +106,7 @@ def upsert_term(
     target_term: Annotated[str, Field(description="目标术语")],
     brand: Annotated[str, Field(description="品牌")] = "kingdee_cloud_star",
     version: Annotated[str, Field(description="版本")] = "v8",
+    project: Annotated[str, Field(description="项目 id；* = 通用")] = "*",
     source_lang: Annotated[str, Field(description="源语言")] = "zh",
     target_lang: Annotated[str, Field(description="目标语言")] = "en",
     domain: Annotated[str | None, Field(description="可选业务域")] = None,
@@ -119,6 +124,7 @@ def upsert_term(
             target_term=target_term,
             brand=brand,
             version=version,
+            project=project,
             source_lang=source_lang,
             target_lang=target_lang,
             domain=domain,
@@ -135,6 +141,7 @@ def upsert_term(
 def list_memory(
     brand: Annotated[str, Field(description="品牌")] = "kingdee_cloud_star",
     version: Annotated[str, Field(description="版本")] = "v8",
+    project: Annotated[str, Field(description="项目 id；* = 通用")] = "*",
     source_lang: Annotated[str | None, Field(description="源语言")] = None,
     target_lang: Annotated[str | None, Field(description="目标语言")] = None,
     status: Annotated[str | None, Field(description="candidate/approved/retired")] = None,
@@ -145,9 +152,11 @@ def list_memory(
 
     try:
         store, _ = _context()
-        terms = store.list_terms(brand, version, source_lang, target_lang, status, query)
+        terms = store.list_terms(
+            brand, version, source_lang, target_lang, status, query, project=project
+        )
         corrections = store.list_corrections(
-            brand, version, source_lang, target_lang, status, query
+            brand, version, source_lang, target_lang, status, query, project=project
         )
         return json.dumps(
             {
@@ -168,6 +177,7 @@ def learn_from_text(
     kind: Annotated[str, Field(description="doc/chat/other")] = "doc",
     brand: Annotated[str, Field(description="品牌")] = "kingdee_cloud_star",
     version: Annotated[str, Field(description="版本")] = "v8",
+    project: Annotated[str, Field(description="项目 id；* = 通用")] = "*",
     source_lang: Annotated[str, Field(description="源语言")] = "zh",
     target_lang: Annotated[str, Field(description="目标语言")] = "en",
 ) -> str:
@@ -183,6 +193,7 @@ def learn_from_text(
                 kind=kind,  # type: ignore[arg-type]
                 brand=brand,
                 version=version,
+                project=project,
                 source_lang=source_lang,
                 target_lang=target_lang,
             )

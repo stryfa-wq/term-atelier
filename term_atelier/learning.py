@@ -179,6 +179,7 @@ class LearningService:
             Document(
                 brand=request.brand,
                 version=request.version,
+                project=request.project,
                 title=request.title,
                 kind=request.kind,
                 source_lang=request.source_lang,
@@ -205,7 +206,8 @@ class LearningService:
 
     def _store_terms(self, request: LearnRequest, raw_terms: list[dict], report: LearningReport) -> None:
         existing = self.store.list_terms(
-            request.brand, request.version, request.source_lang, request.target_lang
+            request.brand, request.version, request.source_lang, request.target_lang,
+            project=request.project,
         )
         seen_new: dict[str, str] = {}
         for item in raw_terms:
@@ -238,6 +240,7 @@ class LearningService:
                 TermEntry(
                     brand=request.brand,
                     version=request.version,
+                    project=request.project,
                     source_lang=request.source_lang,
                     target_lang=request.target_lang,
                     domain=item.get("domain") or request.domain,
@@ -255,7 +258,8 @@ class LearningService:
 
     def _store_corrections(self, request: LearnRequest, raw_corrections: list[dict], report: LearningReport) -> None:
         existing = self.store.list_corrections(
-            request.brand, request.version, request.source_lang, request.target_lang
+            request.brand, request.version, request.source_lang, request.target_lang,
+            project=request.project,
         )
         for item in raw_corrections:
             span = squeeze(str(item.get("source_span") or ""))
@@ -284,6 +288,7 @@ class LearningService:
                 Correction(
                     brand=request.brand,
                     version=request.version,
+                    project=request.project,
                     source_lang=request.source_lang,
                     target_lang=request.target_lang,
                     domain=item.get("domain") or request.domain,

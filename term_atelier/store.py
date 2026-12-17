@@ -30,6 +30,7 @@ CREATE TABLE IF NOT EXISTS terms (
     id TEXT PRIMARY KEY,
     brand TEXT NOT NULL,
     version TEXT NOT NULL,
+    project TEXT NOT NULL DEFAULT '*',
     source_lang TEXT NOT NULL,
     target_lang TEXT NOT NULL,
     domain TEXT,
@@ -51,6 +52,7 @@ CREATE TABLE IF NOT EXISTS corrections (
     id TEXT PRIMARY KEY,
     brand TEXT NOT NULL,
     version TEXT NOT NULL,
+    project TEXT NOT NULL DEFAULT '*',
     source_lang TEXT NOT NULL,
     target_lang TEXT NOT NULL,
     domain TEXT,
@@ -72,6 +74,7 @@ CREATE TABLE IF NOT EXISTS personas (
     id TEXT PRIMARY KEY,
     brand TEXT NOT NULL DEFAULT '*',
     version TEXT NOT NULL DEFAULT '*',
+    project TEXT NOT NULL DEFAULT '*',
     name TEXT NOT NULL,
     lang_pair TEXT NOT NULL DEFAULT '*',
     register TEXT NOT NULL DEFAULT 'formal',
@@ -87,6 +90,7 @@ CREATE TABLE IF NOT EXISTS documents (
     id TEXT PRIMARY KEY,
     brand TEXT NOT NULL,
     version TEXT NOT NULL,
+    project TEXT NOT NULL DEFAULT '*',
     title TEXT NOT NULL,
     kind TEXT NOT NULL DEFAULT 'doc',
     source_lang TEXT NOT NULL,
@@ -101,6 +105,7 @@ CREATE TABLE IF NOT EXISTS history (
     id TEXT PRIMARY KEY,
     brand TEXT NOT NULL,
     version TEXT NOT NULL,
+    project TEXT NOT NULL DEFAULT '*',
     source_lang TEXT NOT NULL,
     target_lang TEXT NOT NULL,
     domain TEXT,
@@ -123,6 +128,7 @@ CREATE TABLE IF NOT EXISTS vectors (
     kind TEXT NOT NULL,
     brand TEXT NOT NULL DEFAULT '*',
     version TEXT NOT NULL DEFAULT '*',
+    project TEXT NOT NULL DEFAULT '*',
     pair TEXT NOT NULL DEFAULT '*',
     domain TEXT,
     status TEXT NOT NULL DEFAULT 'approved',
@@ -137,6 +143,74 @@ CREATE INDEX IF NOT EXISTS idx_vectors_scope
 
 def _new_id(prefix: str) -> str:
     return f"{prefix}_{uuid.uuid4().hex[:12]}"
+
+
+# Scope helpers.  "*" means 通用 (generic): an entry stored with "*" applies
+# to every product/project, and a more specific entry overrides it for the
+# same source form.  Specificity weights brand > version > project so a
+# product-specific term beats a generic one, and a project-specific one wins.
+GENERIC = "*"
+
+
+def _specificity(brand: str, version: str, project: str) -> int:
+    return (
+        (brand != GENERIC) * 4
+        + (version != GENERIC) * 2
+        + (project != GENERIC)
+    )
+
+
+def _scope_where(
+    sql: str, params: list, *,
+    brand: str | None, version: str | None, project: str | None,
+    include_generic: bool = True,
+) -> str:
+    """Append brand/version/project filters; "*" rows (通用) match every scope."""
+    for column, value in (("brand", brand), ("version", version), ("project", project)):
+        if value is None:
+            continue
+        if include_generic:
+            sql += f" AND ({column} = ? OR {column} = '{GENERIC}')"
+        else:
+            sql += f" AND {column} = ?"
+        params.append(value)
+    return sql
+
+
+def _resolve_scope_conflicts(
+    items: list, *, source_attr: str = "source_term", target_attr: str = "target_term",
+) -> list:
+    """Same source form: the most specific scope wins, 通用 is overridden.
+
+    Entries with equal specificity but different targets are a real conflict
+    inside one effective scope, so both are kept for the reviewer/guards to
+    surface.  Results stay sorted longest-source-form first.
+    """
+    scored = sorted(
+        items,
+        key=lambda item: (
+            -_specificity(item.brand, item.version, item.project),
+            -len(getattr(item, source_attr)),
+        ),
+    )
+    buckets: dict[str, list] = {}
+    for item in scored:
+        key = normalize(getattr(item, source_attr))
+        bucket = buckets.setdefault(key, [])
+        if not bucket:
+            bucket.append(item)
+            continue
+        top = bucket[0]
+        if _specificity(item.brand, item.version, item.project) < _specificity(
+            top.brand, top.version, top.project
+        ):
+            continue  # a more specific entry already covers this source form
+        if normalize(getattr(item, target_attr)) == normalize(getattr(top, target_attr)):
+            continue  # duplicate
+        bucket.append(item)  # same-scope conflict: keep both
+    result = [item for bucket in buckets.values() for item in bucket]
+    result.sort(key=lambda item: len(getattr(item, source_attr)), reverse=True)
+    return result
 
 
 def _pack_vector(vector: list[float]) -> bytes:
@@ -189,6 +263,13 @@ class Store:
                 conn.execute("ALTER TABLE history ADD COLUMN polished_source TEXT")
             if "steps" not in cols:
                 conn.execute("ALTER TABLE history ADD COLUMN steps TEXT NOT NULL DEFAULT '[]'")
+            # Project dimension: existing rows become 通用 ("*") automatically.
+            for table in ("terms", "corrections", "personas", "documents", "history", "vectors"):
+                table_cols = {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}
+                if table_cols and "project" not in table_cols:
+                    conn.execute(
+                        f"ALTER TABLE {table} ADD COLUMN project TEXT NOT NULL DEFAULT '*'"
+                    )
 
     # ------------------------------------------------------------------ terms
     @staticmethod
@@ -197,6 +278,7 @@ class Store:
             id=row["id"],
             brand=row["brand"],
             version=row["version"],
+            project=row["project"] if "project" in row.keys() else GENERIC,
             source_lang=row["source_lang"],
             target_lang=row["target_lang"],
             domain=row["domain"],
@@ -213,15 +295,21 @@ class Store:
 
     def list_terms(
         self,
-        brand: str,
-        version: str,
+        brand: str | None = None,
+        version: str | None = None,
         source_lang: str | None = None,
         target_lang: str | None = None,
         status: str | None = None,
         query: str | None = None,
+        project: str | None = None,
+        include_generic: bool = True,
     ) -> list[TermEntry]:
-        sql = "SELECT * FROM terms WHERE brand = ? AND version = ?"
-        params: list = [brand, version]
+        sql = "SELECT * FROM terms WHERE 1=1"
+        params: list = []
+        sql = _scope_where(
+            sql, params, brand=brand, version=version, project=project,
+            include_generic=include_generic,
+        )
         if source_lang:
             sql += " AND source_lang = ?"
             params.append(source_lang)
@@ -262,14 +350,15 @@ class Store:
         )
         with self._connect() as conn:
             conn.execute(
-                """INSERT INTO terms (id, brand, version, source_lang, target_lang, domain,
+                """INSERT INTO terms (id, brand, version, project, source_lang, target_lang, domain,
                    source_term, source_norm, target_term, aliases_json, source_ref, note,
                    status, origin, created_at, updated_at)
-                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                 (
                     record.id,
                     record.brand,
                     record.version,
+                    record.project or GENERIC,
                     record.source_lang,
                     record.target_lang,
                     record.domain,
@@ -292,7 +381,7 @@ class Store:
         if current is None:
             return None
         allowed = {
-            "brand", "version", "source_lang", "target_lang", "domain",
+            "brand", "version", "project", "source_lang", "target_lang", "domain",
             "source_term", "target_term", "aliases", "source_ref", "note",
             "status", "origin",
         }
@@ -300,12 +389,13 @@ class Store:
         updated = current.model_copy(update=payload)
         with self._connect() as conn:
             conn.execute(
-                """UPDATE terms SET brand=?, version=?, source_lang=?, target_lang=?,
+                """UPDATE terms SET brand=?, version=?, project=?, source_lang=?, target_lang=?,
                    domain=?, source_term=?, source_norm=?, target_term=?, aliases_json=?,
                    source_ref=?, note=?, status=?, origin=?, updated_at=? WHERE id=?""",
                 (
                     updated.brand,
                     updated.version,
+                    updated.project or GENERIC,
                     updated.source_lang,
                     updated.target_lang,
                     updated.domain,
@@ -335,6 +425,7 @@ class Store:
             id=row["id"],
             brand=row["brand"],
             version=row["version"],
+            project=row["project"] if "project" in row.keys() else GENERIC,
             source_lang=row["source_lang"],
             target_lang=row["target_lang"],
             domain=row["domain"],
@@ -351,15 +442,21 @@ class Store:
 
     def list_corrections(
         self,
-        brand: str,
-        version: str,
+        brand: str | None = None,
+        version: str | None = None,
         source_lang: str | None = None,
         target_lang: str | None = None,
         status: str | None = None,
         query: str | None = None,
+        project: str | None = None,
+        include_generic: bool = True,
     ) -> list[Correction]:
-        sql = "SELECT * FROM corrections WHERE brand = ? AND version = ?"
-        params: list = [brand, version]
+        sql = "SELECT * FROM corrections WHERE 1=1"
+        params: list = []
+        sql = _scope_where(
+            sql, params, brand=brand, version=version, project=project,
+            include_generic=include_generic,
+        )
         if source_lang:
             sql += " AND source_lang = ?"
             params.append(source_lang)
@@ -402,14 +499,15 @@ class Store:
         )
         with self._connect() as conn:
             conn.execute(
-                """INSERT INTO corrections (id, brand, version, source_lang, target_lang,
+                """INSERT INTO corrections (id, brand, version, project, source_lang, target_lang,
                    domain, source_span, source_norm, accepted, rejected_json, source_ref,
                    note, status, origin, created_at, updated_at)
-                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                 (
                     record.id,
                     record.brand,
                     record.version,
+                    record.project or GENERIC,
                     record.source_lang,
                     record.target_lang,
                     record.domain,
@@ -432,7 +530,7 @@ class Store:
         if current is None:
             return None
         allowed = {
-            "brand", "version", "source_lang", "target_lang", "domain",
+            "brand", "version", "project", "source_lang", "target_lang", "domain",
             "source_span", "accepted", "rejected", "source_ref", "note",
             "status", "origin",
         }
@@ -440,12 +538,13 @@ class Store:
         updated = current.model_copy(update=payload)
         with self._connect() as conn:
             conn.execute(
-                """UPDATE corrections SET brand=?, version=?, source_lang=?, target_lang=?,
+                """UPDATE corrections SET brand=?, version=?, project=?, source_lang=?, target_lang=?,
                    domain=?, source_span=?, source_norm=?, accepted=?, rejected_json=?,
                    source_ref=?, note=?, status=?, origin=?, updated_at=? WHERE id=?""",
                 (
                     updated.brand,
                     updated.version,
+                    updated.project or GENERIC,
                     updated.source_lang,
                     updated.target_lang,
                     updated.domain,
@@ -486,6 +585,7 @@ class Store:
             id=row["id"],
             brand=row["brand"],
             version=row["version"],
+            project=row["project"] if "project" in row.keys() else GENERIC,
             name=row["name"],
             lang_pair=row["lang_pair"],
             tone=row["register"],
@@ -523,10 +623,11 @@ class Store:
         )
         with self._connect() as conn:
             conn.execute(
-                """INSERT INTO personas (id, brand, version, name, lang_pair, register,
+                """INSERT INTO personas (id, brand, version, project, name, lang_pair, register,
                    system_prompt, examples_json, origin, readonly, created_at, updated_at)
-                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
                    ON CONFLICT(id) DO UPDATE SET brand=excluded.brand, version=excluded.version,
+                   project=excluded.project,
                    name=excluded.name, lang_pair=excluded.lang_pair, register=excluded.register,
                    system_prompt=excluded.system_prompt, examples_json=excluded.examples_json,
                    origin=excluded.origin, updated_at=excluded.updated_at""",
@@ -534,6 +635,7 @@ class Store:
                     record.id,
                     record.brand,
                     record.version,
+                    record.project or GENERIC,
                     record.name,
                     record.lang_pair,
                     record.tone,
@@ -559,7 +661,8 @@ class Store:
         return cursor.rowcount > 0
 
     def resolve_persona(
-        self, brand: str, version: str, lang_pair: str, persona_id: str | None = None
+        self, brand: str, version: str, lang_pair: str, persona_id: str | None = None,
+        project: str = GENERIC,
     ) -> Persona | None:
         """Pick a persona: explicit id, then exact scope, then wildcards."""
         if persona_id:
@@ -571,14 +674,18 @@ class Store:
             return None
         exact = [
             p for p in candidates
-            if p.brand == brand and p.version == version and p.lang_pair == lang_pair
+            if p.brand == brand and p.version == version
+            and p.project in (project, GENERIC) and p.lang_pair == lang_pair
         ]
         if exact:
             return exact[0]
         for predicate in (
-            lambda p: p.brand == brand and p.version == version and p.lang_pair == "*",
-            lambda p: p.brand == "*" and p.version == "*" and p.lang_pair == lang_pair,
-            lambda p: p.brand == "*" and p.version == "*" and p.lang_pair == "*",
+            lambda p: p.brand == brand and p.version == version
+            and p.project in (project, GENERIC) and p.lang_pair == "*",
+            lambda p: p.brand == "*" and p.version == "*"
+            and p.project in (project, GENERIC) and p.lang_pair == lang_pair,
+            lambda p: p.brand == "*" and p.version == "*"
+            and p.project in (project, GENERIC) and p.lang_pair == "*",
             lambda p: p.brand == "*",
             lambda p: True,
         ):
@@ -594,6 +701,7 @@ class Store:
             id=row["id"],
             brand=row["brand"],
             version=row["version"],
+            project=row["project"] if "project" in row.keys() else GENERIC,
             title=row["title"],
             kind=row["kind"],
             source_lang=row["source_lang"],
@@ -613,13 +721,14 @@ class Store:
         )
         with self._connect() as conn:
             conn.execute(
-                """INSERT INTO documents (id, brand, version, title, kind, source_lang,
+                """INSERT INTO documents (id, brand, version, project, title, kind, source_lang,
                    target_lang, content, learned_at, created_at)
-                   VALUES (?,?,?,?,?,?,?,?,?,?)""",
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
                 (
                     record.id,
                     record.brand,
                     record.version,
+                    record.project or GENERIC,
                     record.title,
                     record.kind,
                     record.source_lang,
@@ -638,15 +747,16 @@ class Store:
                 (now_iso(), document_id),
             )
 
-    def list_documents(self, brand: str | None = None, version: str | None = None) -> list[Document]:
+    def list_documents(
+        self, brand: str | None = None, version: str | None = None,
+        project: str | None = None,
+    ) -> list[Document]:
         sql = "SELECT * FROM documents WHERE 1=1"
         params: list = []
-        if brand:
-            sql += " AND brand = ?"
-            params.append(brand)
-        if version:
-            sql += " AND version = ?"
-            params.append(version)
+        sql = _scope_where(
+            sql, params, brand=brand, version=version, project=project,
+            include_generic=True,
+        )
         sql += " ORDER BY created_at DESC"
         with self._connect() as conn:
             rows = conn.execute(sql, params).fetchall()
@@ -668,15 +778,21 @@ class Store:
         target_lang: str,
         text: str,
         domain: str | None = None,
+        project: str = GENERIC,
     ) -> list[TermEntry]:
         """Approved terms whose source form occurs in ``text``.
 
-        Brand and version are exact; a domain-specific request also accepts
-        domain-neutral entries.  Longest source form wins when entries overlap.
+        Entries marked 通用 ("*" in brand/version/project) match every scope;
+        a more specific entry for the same source form overrides the generic
+        one (project-specific > product-specific > 通用).  A domain-specific
+        request also accepts domain-neutral entries.  Longest source form wins
+        when entries overlap.
         """
-        sql = """SELECT * FROM terms WHERE brand = ? AND version = ?
+        sql = """SELECT * FROM terms
+                 WHERE (brand = ? OR brand = '*') AND (version = ? OR version = '*')
+                 AND (project = ? OR project = '*')
                  AND source_lang = ? AND target_lang = ? AND status = 'approved'"""
-        params: list = [brand, version, source_lang, target_lang]
+        params: list = [brand, version, project or GENERIC, source_lang, target_lang]
         if domain:
             sql += " AND (domain IS NULL OR domain = '' OR domain = ?)"
             params.append(domain)
@@ -690,8 +806,7 @@ class Store:
             if any(contains(text, form) for form in forms) and item.id not in seen_ids:
                 seen_ids.add(item.id)
                 hits.append(item)
-        hits.sort(key=lambda item: len(item.source_term), reverse=True)
-        return hits
+        return _resolve_scope_conflicts(hits)
 
     def retrieve_corrections(
         self,
@@ -701,10 +816,13 @@ class Store:
         target_lang: str,
         text: str,
         domain: str | None = None,
+        project: str = GENERIC,
     ) -> list[Correction]:
-        sql = """SELECT * FROM corrections WHERE brand = ? AND version = ?
+        sql = """SELECT * FROM corrections
+                 WHERE (brand = ? OR brand = '*') AND (version = ? OR version = '*')
+                 AND (project = ? OR project = '*')
                  AND source_lang = ? AND target_lang = ? AND status = 'approved'"""
-        params: list = [brand, version, source_lang, target_lang]
+        params: list = [brand, version, project or GENERIC, source_lang, target_lang]
         if domain:
             sql += " AND (domain IS NULL OR domain = '' OR domain = ?)"
             params.append(domain)
@@ -716,19 +834,30 @@ class Store:
             if contains(text, item.source_span):
                 hits.append(item)
         hits.sort(key=lambda item: len(item.source_span), reverse=True)
-        return hits
+        return _resolve_scope_conflicts(hits, source_attr="source_span", target_attr="accepted")
 
     # ------------------------------------------------------------------ scopes
-    def list_scopes(self) -> list[tuple[str, str]]:
-        """Every brand/version pair that has data, plus configured defaults."""
-        pairs: set[tuple[str, str]] = set()
+    def list_scopes(self) -> list[tuple[str, str, str]]:
+        """Every brand/version/project triple that has data."""
+        triples: set[tuple[str, str, str]] = set()
         with self._connect() as conn:
-            for table in ("terms", "corrections", "documents"):
+            for table in ("terms", "corrections", "documents", "history"):
                 for row in conn.execute(
-                    f"SELECT DISTINCT brand, version FROM {table}"
+                    f"SELECT DISTINCT brand, version, project FROM {table}"
                 ).fetchall():
-                    pairs.add((row["brand"], row["version"]))
-        return sorted(pairs)
+                    triples.add((row["brand"], row["version"], row["project"]))
+        return sorted(triples)
+
+    def list_projects(self) -> list[str]:
+        """Every project id that appears in the knowledge base ("" = none)."""
+        found: set[str] = set()
+        with self._connect() as conn:
+            for table in ("terms", "corrections", "documents", "history"):
+                for row in conn.execute(
+                    f"SELECT DISTINCT project FROM {table} WHERE project != '*'"
+                ).fetchall():
+                    found.add(row["project"])
+        return sorted(found)
 
     # ----------------------------------------------------------------- seeding
     def seed_defaults(self) -> None:
@@ -760,6 +889,7 @@ class Store:
             id=row["id"],
             brand=row["brand"],
             version=row["version"],
+            project=row["project"] if "project" in row.keys() else GENERIC,
             source_lang=row["source_lang"],
             target_lang=row["target_lang"],
             domain=row["domain"],
@@ -782,12 +912,12 @@ class Store:
         )
         with self._connect() as conn:
             conn.execute(
-                """INSERT INTO history (id, brand, version, source_lang, target_lang, domain,
+                """INSERT INTO history (id, brand, version, project, source_lang, target_lang, domain,
                    source_text, draft_text, final_text, persona_id, model, run_id, edited,
                    guard_status, polished_source, steps, created_at)
-                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                 (
-                    record.id, record.brand, record.version, record.source_lang,
+                    record.id, record.brand, record.version, record.project or GENERIC, record.source_lang,
                     record.target_lang, record.domain, record.source_text,
                     record.draft_text, record.final_text, record.persona_id,
                     record.model, record.run_id, 1 if record.edited else 0,
@@ -807,15 +937,14 @@ class Store:
         offset: int = 0,
         query: str | None = None,
         edited_only: bool = False,
+        project: str | None = None,
     ) -> list[HistoryEntry]:
         sql = "SELECT * FROM history WHERE 1=1"
         params: list = []
-        if brand:
-            sql += " AND brand = ?"
-            params.append(brand)
-        if version:
-            sql += " AND version = ?"
-            params.append(version)
+        sql = _scope_where(
+            sql, params, brand=brand, version=version, project=project,
+            include_generic=True,
+        )
         if source_lang:
             sql += " AND source_lang = ?"
             params.append(source_lang)
@@ -874,19 +1003,21 @@ class Store:
         *,
         brand: str = "*",
         version: str = "*",
+        project: str = "*",
         pair: str = "*",
         domain: str | None = None,
         status: str = "approved",
     ) -> None:
         with self._connect() as conn:
             conn.execute(
-                """INSERT INTO vectors(ref_id, kind, brand, version, pair, domain, status, text, embedding, updated_at)
-                   VALUES(?,?,?,?,?,?,?,?,?,datetime('now'))
+                """INSERT INTO vectors(ref_id, kind, brand, version, project, pair, domain, status, text, embedding, updated_at)
+                   VALUES(?,?,?,?,?,?,?,?,?,?,datetime('now'))
                    ON CONFLICT(ref_id) DO UPDATE SET
                      kind=excluded.kind, brand=excluded.brand, version=excluded.version,
+                     project=excluded.project,
                      pair=excluded.pair, domain=excluded.domain, status=excluded.status,
                      text=excluded.text, embedding=excluded.embedding, updated_at=excluded.updated_at""",
-                (ref_id, kind, brand, version, pair, domain, status, text, _pack_vector(embedding)),
+                (ref_id, kind, brand, version, project, pair, domain, status, text, _pack_vector(embedding)),
             )
 
     def delete_vector(self, ref_id: str) -> None:
@@ -894,11 +1025,15 @@ class Store:
             conn.execute("DELETE FROM vectors WHERE ref_id = ?", (ref_id,))
 
     def list_vectors(
-        self, kind: str, brand: str, version: str, pair: str, *, status: str | None = "approved"
+        self, kind: str, brand: str, version: str, pair: str, *,
+        project: str = "*", status: str | None = "approved",
     ) -> list[tuple[str, str, list[float]]]:
         """Vectors for one scope as (ref_id, text, embedding)."""
-        sql = "SELECT ref_id, text, embedding FROM vectors WHERE kind = ? AND brand = ? AND version = ? AND pair = ?"
-        params: list = [kind, brand, version, pair]
+        sql = ("SELECT ref_id, text, embedding FROM vectors"
+               " WHERE kind = ? AND (brand = ? OR brand = '*')"
+               " AND (version = ? OR version = '*')"
+               " AND (project = ? OR project = '*') AND pair = ?")
+        params: list = [kind, brand, version, project, pair]
         if status:
             sql += " AND status = ?"
             params.append(status)
@@ -906,13 +1041,15 @@ class Store:
             rows = conn.execute(sql, params).fetchall()
         return [(row["ref_id"], row["text"], _unpack_vector(row["embedding"])) for row in rows]
 
-    def vector_stamp(self, kind: str, brand: str, version: str, pair: str) -> tuple[int, str]:
+    def vector_stamp(self, kind: str, brand: str, version: str, pair: str, project: str = "*") -> tuple[int, str]:
         """(count, max updated_at) — cheap cache-invalidation stamp for a scope."""
         with self._connect() as conn:
             row = conn.execute(
                 "SELECT COUNT(*) AS n, COALESCE(MAX(updated_at), '') AS m FROM vectors"
-                " WHERE kind = ? AND brand = ? AND version = ? AND pair = ?",
-                (kind, brand, version, pair),
+                " WHERE kind = ? AND (brand = ? OR brand = '*')"
+                " AND (version = ? OR version = '*')"
+                " AND (project = ? OR project = '*') AND pair = ?",
+                (kind, brand, version, project, pair),
             ).fetchone()
         return (int(row["n"]), str(row["m"])) if row else (0, "")
 

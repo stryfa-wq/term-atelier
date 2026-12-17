@@ -6,7 +6,7 @@ import json
 import os
 from pathlib import Path
 
-from .models import AppConfig
+from .models import AppConfig, _default_polish_styles
 
 CONFIG_FILENAME = "config.json"
 DB_FILENAME = "atelier.db"
@@ -55,6 +55,12 @@ def load_config(data_dir: Path | None = None) -> AppConfig:
         except (OSError, json.JSONDecodeError):
             raw = {}
     config = AppConfig.model_validate(raw) if raw else AppConfig()
+    # Built-in polish styles added in later versions appear in existing
+    # configs too; user edits and custom styles are never overwritten.
+    known_styles = {style.key for style in config.polish.styles}
+    missing = [s for s in _default_polish_styles() if s.key not in known_styles]
+    if missing:
+        config.polish.styles.extend(missing)
     for env_key, (section, field) in _ENV_KEYS.items():
         value = os.environ.get(env_key)
         if value is None or value == "":

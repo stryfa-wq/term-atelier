@@ -19,6 +19,7 @@
   const state = {
     brand: localStorage.getItem('ta.brand') || 'kingdee_cloud_star',
     version: localStorage.getItem('ta.version') || 'v8',
+    project: localStorage.getItem('ta.project') || '*',
     view: 'translate',
     overview: null,
     personas: [],
@@ -35,9 +36,10 @@
     learn: {
       content: '', title: '', kind: 'doc', source: 'zh', target: 'en', domain: '',
       report: null, busy: false, tab: 'terms', examples: [],
+      scope: 'general', brand: '*', version: '*', project: '*',
     },
-    terms: { items: [], status: '', q: '', loaded: false },
-    corrections: { items: [], status: '', q: '', loaded: false },
+    terms: { items: [], status: '', q: '', scopeFilter: 'current', loaded: false },
+    corrections: { items: [], status: '', q: '', scopeFilter: 'current', loaded: false },
     settings: null,
   };
 
@@ -118,6 +120,61 @@
         region ? `${name} · ${region}` : name)
     );
     return options;
+  }
+
+  // 当前工作范围的可读文案：项目为 * 时显示「通用」。
+  function scopeLabel() {
+    return `${state.brand} · ${state.version} · ${state.project === '*' ? '通用' : state.project}`;
+  }
+
+  function scopeText(brand, version, project) {
+    const fmt = (v) => (!v || v === '*' ? '通用' : v);
+    return `${fmt(brand)} · ${fmt(version)} · ${fmt(project)}`;
+  }
+
+  // 业务域建议：当前项目有自己的分类就用项目的，否则用产品的。
+  function domainSuggestions() {
+    const proj = (state.overview?.projects || []).find((p) => p.id === state.project);
+    if (proj && (proj.domains || []).length) return proj.domains;
+    return ((state.overview?.products || []).find((p) => p.id === state.brand) || {}).domains || [];
+  }
+
+  // 条目范围徽章：项目 > 产品 > 通用。
+  function scopeBadge(item) {
+    if (item.project && item.project !== '*') {
+      return el('span', { class: 'tag neutral', title: `项目范围：${item.project}` }, `项目 ${item.project}`);
+    }
+    if (item.brand && item.brand !== '*') {
+      return el('span', { class: 'tag neutral', title: `产品范围：${item.brand}` }, `产品 ${item.brand}`);
+    }
+    return el('span', { class: 'tag neutral' }, '通用');
+  }
+
+  // 「适用范围」下拉 + 品牌/版本/项目三个输入框（仍可手工改）。
+  // 编辑已有条目时按现值反推：project 非 * → 按项目；brand 非 * → 按产品；否则通用。
+  function scopeFields(item) {
+    const scope = item
+      ? (item.project && item.project !== '*' ? 'project' : (item.brand && item.brand !== '*' ? 'brand' : 'general'))
+      : 'general';
+    const scopeSel = el('select', { class: 'input' },
+      el('option', { value: 'general', selected: scope === 'general' }, '通用（所有产品与项目）'),
+      el('option', { value: 'current', selected: scope === 'current' }, '当前范围'),
+      el('option', { value: 'brand', selected: scope === 'brand' }, '按产品'),
+      el('option', { value: 'project', selected: scope === 'project' }, '按项目'));
+    const brand = el('input', { class: 'input', value: item?.brand || '*', placeholder: '*（通用）', list: 'scope-brands' });
+    const version = el('input', { class: 'input', value: item?.version || '*', placeholder: '*（通用）', list: 'scope-versions' });
+    const project = el('input', { class: 'input', value: item?.project || '*', placeholder: '*（通用）', list: 'scope-projects' });
+    scopeSel.addEventListener('change', () => {
+      const v = scopeSel.value;
+      if (v === 'general') { brand.value = '*'; version.value = '*'; project.value = '*'; }
+      else if (v === 'current') { brand.value = state.brand; version.value = state.version; project.value = state.project; }
+      else if (v === 'brand') { brand.value = state.brand; version.value = '*'; project.value = '*'; }
+      else {
+        brand.value = '*'; version.value = '*';
+        project.value = state.project !== '*' ? state.project : ((state.overview?.projects || [])[0] || {}).id || '*';
+      }
+    });
+    return { scopeSel, brand, version, project };
   }
 
   // ------------------------------------------------------------------ modal
@@ -204,9 +261,54 @@
     ['Noto Sans CJK SC', '思源黑体'], ['PingFang SC', '苹方'], ['Microsoft YaHei', '微软雅黑'],
     ['Noto Serif CJK SC', '思源宋体（衬线）'], ['Songti SC', '宋体'], ['KaiTi', '楷体'],
   ];
+  const FONT_JA = [
+    ['Noto Sans CJK JP', 'Noto Sans CJK JP'], ['Hiragino Sans', 'Hiragino Sans'],
+    ['Yu Gothic', 'Yu Gothic'], ['Meiryo', 'Meiryo'],
+  ];
+  const FONT_KO = [
+    ['Noto Sans CJK KR', 'Noto Sans CJK KR'], ['Apple SD Gothic Neo', 'Apple SD Gothic Neo'],
+    ['Malgun Gothic', 'Malgun Gothic'],
+  ];
+  const FONT_TH = [
+    ['Noto Sans Thai', 'Noto Sans Thai'], ['Leelawadee UI', 'Leelawadee UI'], ['Tahoma', 'Tahoma'],
+  ];
+  const FONT_AR = [
+    ['Noto Naskh Arabic', 'Noto Naskh Arabic'], ['Geeza Pro', 'Geeza Pro'], ['Tahoma', 'Tahoma'],
+  ];
+  const FONT_RU = [
+    ['Noto Sans', 'Noto Sans'], ['Segoe UI', 'Segoe UI'], ['Helvetica Neue', 'Helvetica Neue'],
+  ];
+  // 按文字（script）配字体；越南语用拉丁字母，走「拉丁」字体。选不到的字体名浏览器自然回退。
+  const SCRIPT_FONTS = {
+    en: { label: '拉丁', options: FONT_EN },
+    zh: { label: '简体中文', options: FONT_ZH },
+    ja: { label: '日语', options: FONT_JA },
+    ko: { label: '韩语', options: FONT_KO },
+    th: { label: '泰语', options: FONT_TH },
+    ar: { label: '阿拉伯语', options: FONT_AR },
+    ru: { label: '西里尔（俄语）', options: FONT_RU },
+  };
+  const PANE_FONT_OPTIONS = [
+    ['auto', '自动（跟随语言对）'],
+    ...Object.entries(SCRIPT_FONTS).map(([key, meta]) => [key, meta.label]),
+  ];
+  const FONT_DEFAULTS = {
+    en: 'system-ui', zh: 'Noto Sans CJK SC', ja: 'Noto Sans CJK JP', ko: 'Noto Sans CJK KR',
+    th: 'Noto Sans Thai', ar: 'Noto Naskh Arabic', ru: 'Noto Sans', src: 'auto', dst: 'auto',
+  };
   function fontPrefs() {
-    try { return { en: 'system-ui', zh: 'Noto Sans CJK SC', ...(JSON.parse(localStorage.getItem(LS_FONTS) || '{}')) }; }
-    catch (_) { return { en: 'system-ui', zh: 'Noto Sans CJK SC' }; }
+    // 旧格式（只有 en/zh）自动补齐新字段，向后兼容。
+    try { return { ...FONT_DEFAULTS, ...(JSON.parse(localStorage.getItem(LS_FONTS) || '{}')) }; }
+    catch (_) { return { ...FONT_DEFAULTS }; }
+  }
+  // 语言 → 文字桶：vi 等拉丁语言与其余未知语言都归「拉丁」。
+  function langScript(lang) {
+    return ({ zh: 'zh', ja: 'ja', ko: 'ko', th: 'th', ar: 'ar', ru: 'ru' })[lang] || 'en';
+  }
+  function scriptFontStack(f, script) {
+    if (script === 'en') return 'var(--font-en)';
+    if (script === 'zh') return 'var(--font-zh)';
+    return `"${f[script] || 'system-ui'}", var(--font-en), var(--font-zh), system-ui, sans-serif`;
   }
   function applyFonts(prefs) {
     const f = prefs || fontPrefs();
@@ -215,9 +317,21 @@
     root.style.setProperty('--serif-en', `"${f.en}", Georgia, serif`);
     root.style.setProperty('--font-zh', `"${f.zh}", "Noto Sans CJK SC", sans-serif`);
     root.style.setProperty('--serif-zh', `"${f.zh}", "Noto Serif CJK SC", serif`);
+    // 原文区 / 译文区字体：auto 时按翻译页当前语言对选栈，手动选了语言就用选的。
+    const srcScript = f.src === 'auto' ? langScript(state.translate.source) : f.src;
+    const dstScript = f.dst === 'auto' ? langScript(state.translate.target) : f.dst;
+    root.style.setProperty('--font-src', scriptFontStack(f, srcScript));
+    root.style.setProperty('--font-dst', scriptFontStack(f, dstScript));
     localStorage.setItem(LS_FONTS, JSON.stringify(f));
-    ['#font-en', '#font-zh'].forEach((sel) => { const n = $(sel); if (n) n.value = f[sel === '#font-en' ? 'en' : 'zh']; });
+    Object.keys(SCRIPT_FONTS).forEach((key) => {
+      const n = $(`#font-${key}`); if (n) n.value = f[key];
+    });
+    [['#font-src', 'src'], ['#font-dst', 'dst']].forEach(([sel, key]) => {
+      const n = $(sel); if (n) n.value = f[key];
+    });
   }
+  // 语言对切换后重算原文区 / 译文区字体变量。
+  function updatePaneFonts() { applyFonts(); }
 
   function currentTheme() { return localStorage.getItem(LS_THEME) || 'paper'; }
   function customColors() {
@@ -280,8 +394,10 @@
   function syncScope() {
     $('#scope-brand').value = state.brand;
     $('#scope-version').value = state.version;
+    $('#scope-project').value = state.project;
     localStorage.setItem('ta.brand', state.brand);
     localStorage.setItem('ta.version', state.version);
+    localStorage.setItem('ta.project', state.project);
   }
 
   // Scope edits update state immediately but only re-render on Enter. Re-rendering
@@ -289,8 +405,10 @@
   function readScope() {
     const brand = $('#scope-brand').value.trim() || 'kingdee_cloud_star';
     const version = $('#scope-version').value.trim() || 'v8';
+    const project = $('#scope-project').value.trim() || '*';
     state.brand = brand;
     state.version = version;
+    state.project = project;
     syncScope();
     fillScopeDatalists();
     state.terms.loaded = false;
@@ -301,7 +419,7 @@
     renderView();
     refreshBadges();
   }
-  ['#scope-brand', '#scope-version'].forEach((selector) => {
+  ['#scope-brand', '#scope-version', '#scope-project'].forEach((selector) => {
     const node = $(selector);
     node.addEventListener('input', () => { readScope(); });
     node.addEventListener('keydown', (event) => {
@@ -311,10 +429,13 @@
 
   function fillScopeDatalists() {
     const products = state.overview?.products || [];
+    const projects = state.overview?.projects || [];
     const brands = new Set([state.brand, ...products.map((p) => p.id)]);
     const versions = new Set([state.version]);
-    (state.overview?.scopes || []).forEach(({ brand, version }) => {
+    const projectSet = new Set(['*', state.project, ...projects.map((p) => p.id)]);
+    (state.overview?.scopes || []).forEach(({ brand, version, project }) => {
       brands.add(brand); versions.add(version);
+      if (project) projectSet.add(project);
     });
     products.forEach((p) => {
       if (p.id === state.brand) (p.versions || []).forEach((v) => versions.add(v));
@@ -323,24 +444,30 @@
     $('#scope-brands').replaceChildren(...Array.from(brands).map((b) => el('option', { value: b },
       nameOf(b) ? `${b} — ${nameOf(b)}` : b)));
     $('#scope-versions').replaceChildren(...Array.from(versions).map((v) => el('option', { value: v })));
+    $('#scope-projects').replaceChildren(...Array.from(projectSet).map((p) => {
+      if (p === '*') return el('option', { value: '*' }, '通用（所有产品与项目）');
+      const nm = (projects.find((x) => x.id === p) || {}).name || '';
+      return el('option', { value: p }, nm ? `${p} — ${nm}` : p);
+    }));
   }
 
   // ------------------------------------------------------------------ chrome
   const VIEW_META = {
     translate: { eyebrow: 'WORKBENCH', title: '翻译', sub: '一个窗口完成全部工作：后台智能体逐步检索记忆、规划、起草、深度校订并守卫复核，思考过程与最终译文都在下方展开。' },
     learn: { eyebrow: 'STUDY', title: '学习', sub: '把技术文档或群聊片段交给工坊抽取候选术语与纠错。候选先进入待审核队列，人工确认后才会用于翻译。' },
-    terms: { eyebrow: 'GLOSSARY', title: '术语表', sub: '按品牌与版本隔离。只有“已启用”的术语会进入翻译提示词。' },
+    terms: { eyebrow: 'GLOSSARY', title: '术语表', sub: '按产品、版本与项目隔离；通用（*）条目对所有范围生效。只有“已启用”的术语会进入翻译提示词。' },
     corrections: { eyebrow: 'MEMORY', title: '纠错记忆', sub: '记录“不要这样译，要那样译”。已启用的条目会在翻译时注入提示词，并在译文里被 reject-guard 复核。' },
     personas: { eyebrow: 'VOICE', title: '人设', sub: '人设决定译文之外的“说话方式”：称呼、语气、面向文档还是客户。可新建、复制、编辑。' },
+    polish: { eyebrow: 'POLISH', title: '润色场景', sub: '「先润色原文」的场景库：15 个内置场景 + 自定义。每个场景有 id、名称和喂给模型的要求；翻译页未选场景时用默认场景。' },
     history: { eyebrow: 'CONVERSATIONS', title: '历史对话', sub: '每一次翻译都会自动留档：可回看、直接修改译文（旧译文记为被拒绝、新译文记为认可），还能从历史里提炼你们的专属人设。' },
     plugins: { eyebrow: 'PLUGINS', title: '插件', sub: '每个插件是一个文件夹：术语包、人设、提示词补充，可选 Python 钩子。放进去、刷新即可。' },
     settings: { eyebrow: 'SETTINGS', title: '设置', sub: '推理后端只认 OpenAI 兼容协议：Ollama、llama.cpp、vLLM 或云端 API，换引擎只改地址和模型名。' },
   };
 
-  const DRAWER_VIEWS = new Set(['learn', 'terms', 'corrections', 'personas', 'plugins', 'history', 'settings']);
+  const DRAWER_VIEWS = new Set(['learn', 'terms', 'corrections', 'personas', 'polish', 'plugins', 'history', 'settings']);
   const DRAWER_TABS = [
     ['learn', '学习'], ['terms', '术语表'], ['corrections', '纠错记忆'],
-    ['personas', '人设'], ['plugins', '插件市场'], ['history', '历史对话'], ['settings', '设置'],
+    ['personas', '人设'], ['polish', '润色场景'], ['plugins', '插件市场'], ['history', '历史对话'], ['settings', '设置'],
   ];
 
   function drawerOpen() { return DRAWER_VIEWS.has(state.view); }
@@ -416,7 +543,7 @@
   async function refreshRailHistory() {
     const box = $('#rail-history');
     try {
-      const res = await api(`/api/history?brand=${encodeURIComponent(state.brand)}&version=${encodeURIComponent(state.version)}&limit=8`);
+      const res = await api(`/api/history?brand=${encodeURIComponent(state.brand)}&version=${encodeURIComponent(state.version)}&project=${encodeURIComponent(state.project)}&limit=8`);
       const items = res.items || [];
       if (!items.length) { box.hidden = true; return; }
       box.hidden = false;
@@ -522,6 +649,7 @@
     const params = new URLSearchParams({ limit: String(h.limit), offset: '0' });
     if (h.q.trim()) params.set('q', h.q.trim());
     if (h.editedOnly) params.set('edited_only', 'true');
+    params.set('project', state.project);
     try {
       const data = await api(`/api/history?${params.toString()}`);
       h.items = data.items || [];
@@ -541,7 +669,7 @@
       const res = await api('/api/personas/distill', {
         method: 'POST',
         body: {
-          brand: state.brand, version: state.version,
+          brand: state.brand, version: state.version, project: state.project,
           source_lang: t.source, target_lang: t.target,
         },
       });
@@ -565,21 +693,22 @@
       body: el('div', { class: 'stack' },
         el('div', {},
           el('p', { class: 'lbl', style: 'margin:0 0 4px' }, '原文'),
-          el('p', { class: 'small', style: 'margin:0;white-space:pre-wrap;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:10px 12px' }, entry.source_text)),
+          el('p', { class: 'small src-text', style: 'margin:0;white-space:pre-wrap;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:10px 12px' }, entry.source_text)),
         entry.polished_source ? el('div', {},
           el('p', { class: 'lbl', style: 'margin:0 0 4px' }, '润色后原文（实际送去翻译的）'),
-          el('p', { class: 'small', style: 'margin:0;white-space:pre-wrap;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:10px 12px' }, entry.polished_source)) : null,
+          el('p', { class: 'small polished-src', style: 'margin:0;white-space:pre-wrap;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:10px 12px' }, entry.polished_source)) : null,
         el('div', {},
           el('p', { class: 'lbl', style: 'margin:0 0 4px' }, `思考过程（${(entry.steps || []).length} 步）`),
           stepsBox),
         el('div', {},
           el('p', { class: 'lbl', style: 'margin:0 0 4px' }, '最终译文'),
-          el('p', { style: 'margin:0;white-space:pre-wrap;line-height:1.7;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:10px 12px' }, entry.final_text),
+          el('p', { class: 'dst-text', style: 'margin:0;white-space:pre-wrap;line-height:1.7;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:10px 12px' }, entry.final_text),
           el('div', { style: 'margin-top:6px;display:flex;gap:6px;flex-wrap:wrap' },
             entry.edited ? el('span', { class: 'tag approved' }, '已人工修正') : null,
             entry.guard_status && entry.guard_status !== 'clean'
               ? el('span', { class: `tag ${entry.guard_status}` }, `守卫：${GUARD_LABEL[entry.guard_status] || entry.guard_status}`) : null,
-            entry.model ? el('span', { class: 'tag neutral' }, entry.model) : null))),
+            entry.model ? el('span', { class: 'tag neutral' }, entry.model) : null,
+            entry.project && entry.project !== '*' ? el('span', { class: 'tag neutral' }, `项目 ${entry.project}`) : null))),
     });
   }
 
@@ -654,7 +783,8 @@
             entry.edited ? el('span', { class: 'tag approved' }, '已人工修正') : null,
             entry.guard_status && entry.guard_status !== 'clean'
               ? el('span', { class: `tag ${entry.guard_status}` }, `守卫：${GUARD_LABEL[entry.guard_status] || entry.guard_status}`) : null,
-            entry.model ? el('span', { class: 'tag neutral' }, entry.model) : null)),
+            entry.model ? el('span', { class: 'tag neutral' }, entry.model) : null,
+            entry.project && entry.project !== '*' ? el('span', { class: 'tag neutral' }, `项目 ${entry.project}`) : null)),
         el('td', { class: 'cell-actions', style: 'white-space:nowrap' },
           el('button', { class: 'btn sm ghost', onclick: () => openHistoryDetail(entry) }, '查看'),
           el('button', { class: 'btn sm primary', onclick: () => openHistoryEditModal(entry) }, '修改'),
@@ -695,6 +825,7 @@
     terms: renderTerms,
     corrections: renderCorrections,
     personas: renderPersonas,
+    polish: renderPolish,
     plugins: renderPlugins,
     history: renderHistory,
     settings: renderSettings,
@@ -760,8 +891,8 @@
     const view = activeView();
     await refreshModels();
 
-    const sourceSelect = el('select', { onchange: (e) => { t.source = e.target.value; refreshModelTag(); } }, langOptions(t.source));
-    const targetSelect = el('select', { onchange: (e) => { t.target = e.target.value; refreshModelTag(); } }, langOptions(t.target));
+    const sourceSelect = el('select', { onchange: (e) => { t.source = e.target.value; refreshModelTag(); updatePaneFonts(); } }, langOptions(t.source));
+    const targetSelect = el('select', { onchange: (e) => { t.target = e.target.value; refreshModelTag(); updatePaneFonts(); } }, langOptions(t.target));
     const personaSelect = el('select', { class: 'input', onchange: (e) => { t.persona = e.target.value; } },
       el('option', { value: '' }, '自动选择（按品牌/版本/语言对匹配）'),
       state.personas.map((persona) => el('option', {
@@ -819,7 +950,7 @@
           el('button', {
             class: 'btn sm ghost', title: '交换语言', onclick: () => {
               const tmp = t.source; t.source = t.target; t.target = tmp;
-              t.result = null; renderView();
+              t.result = null; updatePaneFonts(); renderView();
             },
           }, '⇄ 交换语言')
         )
@@ -851,7 +982,7 @@
           )
         ),
         el('span', { class: 'tag neutral', id: 'current-model-tag', title: '当前使用的模型' }, currentModelLabel()),
-        el('span', { class: 'small muted' }, `${state.brand} · ${state.version}`)
+        el('span', { class: 'small muted', title: '当前工作范围（产品 · 版本 · 项目）' }, scopeLabel())
       ),
       textArea,
       el('div', { class: 'row row-tight', style: 'align-items:center;margin-top:10px;min-height:28px' },
@@ -906,8 +1037,7 @@
           el('input', { class: 'input', placeholder: '如 财务 / 供应链 / 平台', value: t.domain, list: 'domain-suggest',
             oninput: (e) => { t.domain = e.target.value; refreshModelTag(); } }),
           el('datalist', { id: 'domain-suggest' },
-            ...(((state.overview?.products || []).find((p) => p.id === state.brand) || {}).domains || [])
-              .map((d) => el('option', { value: d })))
+            ...domainSuggestions().map((d) => el('option', { value: d })))
         ),
         el('label', { class: 'field' }, el('span', { class: 'lbl' }, '目标地区（禁词检测）'), countrySelect)
       )
@@ -920,7 +1050,7 @@
 
     if (!state.overview || state.overview.stats.terms === 0) {
       view.append(el('p', { class: 'small muted', style: 'margin:14px 4px 0' },
-        `当前范围 ${state.brand} · ${state.version} 还没有术语——点左上角「工作台」到「学习」导入文档，或在「术语表」手工添加。`));
+        `当前范围 ${scopeLabel()} 还没有术语——点左上角「工作台」到「学习」导入文档，或在「术语表」手工添加。`));
     }
   }
 
@@ -971,7 +1101,7 @@
     if (result.polished_source) {
       container.append(el('details', { class: 'prompt', style: 'margin-bottom:8px' },
         el('summary', {}, '已先润色原文（礼貌 / 清晰），下面是润色后的原文'),
-        el('p', { class: 'small', style: 'margin:8px 0 0;white-space:pre-wrap' }, result.polished_source)));
+        el('p', { class: 'small polished-src', style: 'margin:8px 0 0;white-space:pre-wrap' }, result.polished_source)));
     }
     container.append(
       el('div', { class: 'answer-head' },
@@ -1008,7 +1138,7 @@
         method: 'POST',
         body: {
           text: t.text, source_lang: t.source, target_lang: t.target,
-          brand: state.brand, version: state.version,
+          brand: state.brand, version: state.version, project: state.project,
           domain: t.domain.trim() || null,
           persona_id: t.persona || null,
           polish: !!t.polish, polish_style: t.polish ? (t.polish_style || null) : null,
@@ -1140,7 +1270,7 @@
       el('label', { class: 'field' }, el('span', { class: 'lbl' }, '被拒绝的译法'), badInput),
       el('label', { class: 'field' }, el('span', { class: 'lbl' }, '认可的译法'), goodInput),
       el('label', { class: 'field' }, el('span', { class: 'lbl' }, '备注'), noteInput),
-      el('p', { class: 'small muted', style: 'margin:0' }, `将写入 ${state.brand} · ${state.version} · ${t.source}→${t.target}，默认进入待审核队列。`)
+      el('p', { class: 'small muted', style: 'margin:0' }, `将写入 ${scopeText(state.brand, state.version, state.project)} · ${t.source}→${t.target}，默认进入待审核队列。`)
     );
     openModal({
       title: '教它一个纠错',
@@ -1153,7 +1283,7 @@
             await api('/api/corrections', {
               method: 'POST',
               body: {
-                brand: state.brand, version: state.version,
+                brand: state.brand, version: state.version, project: state.project,
                 source_lang: t.source, target_lang: t.target,
                 source_span: sourceInput.value.trim(),
                 accepted: goodInput.value.trim(),
@@ -1268,7 +1398,7 @@
             body: {
               content: text, title: label, kind: l.kind,
               source_lang: l.source, target_lang: l.target,
-              brand: state.brand, version: state.version,
+              brand: l.brand.trim() || '*', version: l.version.trim() || '*', project: l.project.trim() || '*',
               domain: l.domain.trim() || null,
             },
           });
@@ -1302,6 +1432,38 @@
     const sourceSelect = el('select', { class: 'input', onchange: (e) => { l.source = e.target.value; } }, langOptions(l.source));
     const targetSelect = el('select', { class: 'input', onchange: (e) => { l.target = e.target.value; } }, langOptions(l.target));
 
+    // 写入范围：默认「通用」；下拉联动品牌/版本/项目三个输入框（仍可手工改）。
+    const learnScopeSel = el('select', { class: 'input' },
+      el('option', { value: 'general', selected: !['current', 'brand', 'project'].includes(l.scope) }, '通用（默认）'),
+      el('option', { value: 'current', selected: l.scope === 'current' }, '当前范围'),
+      el('option', { value: 'brand', selected: l.scope === 'brand' }, '按产品'),
+      el('option', { value: 'project', selected: l.scope === 'project' }, '按项目'));
+    const learnPreview = el('p', { class: 'small muted', style: 'margin:0' }, '');
+    function updateLearnPreview() {
+      learnPreview.textContent = `将写入 ${scopeText(l.brand.trim() || '*', l.version.trim() || '*', l.project.trim() || '*')}；候选会进入待审核队列。`;
+    }
+    const learnBrand = el('input', { class: 'input', value: l.brand, placeholder: '*（通用）', list: 'scope-brands',
+      oninput: (e) => { l.brand = e.target.value; updateLearnPreview(); } });
+    const learnVersion = el('input', { class: 'input', value: l.version, placeholder: '*（通用）', list: 'scope-versions',
+      oninput: (e) => { l.version = e.target.value; updateLearnPreview(); } });
+    const learnProject = el('input', { class: 'input', value: l.project, placeholder: '*（通用）', list: 'scope-projects',
+      oninput: (e) => { l.project = e.target.value; updateLearnPreview(); } });
+    function applyLearnScope() {
+      const v = learnScopeSel.value;
+      l.scope = v;
+      if (v === 'general') { l.brand = '*'; l.version = '*'; l.project = '*'; }
+      else if (v === 'current') { l.brand = state.brand; l.version = state.version; l.project = state.project; }
+      else if (v === 'brand') { l.brand = state.brand; l.version = '*'; l.project = '*'; }
+      else {
+        l.brand = '*'; l.version = '*';
+        l.project = state.project !== '*' ? state.project : ((state.overview?.projects || [])[0] || {}).id || '*';
+      }
+      learnBrand.value = l.brand; learnVersion.value = l.version; learnProject.value = l.project;
+      updateLearnPreview();
+    }
+    learnScopeSel.addEventListener('change', applyLearnScope);
+    updateLearnPreview();
+
     const learnBtn = el('button', {
       class: 'btn primary', disabled: l.busy,
       onclick: async () => {
@@ -1317,7 +1479,7 @@
             body: {
               content: l.content, title: l.title, kind: l.kind,
               source_lang: l.source, target_lang: l.target,
-              brand: state.brand, version: state.version,
+              brand: l.brand.trim() || '*', version: l.version.trim() || '*', project: l.project.trim() || '*',
               domain: l.domain.trim() || null,
             },
           });
@@ -1353,6 +1515,12 @@
           el('div', {}, el('h2', { class: 'card-title' }, '导入文本'), el('p', { class: 'card-sub' }, '抽取偏重召回；审核负责精度'))
         ),
         el('div', { class: 'stack' },
+          el('div', { class: 'row' },
+            el('label', { class: 'field' }, el('span', { class: 'lbl' }, '写入范围'), learnScopeSel),
+            el('label', { class: 'field' }, el('span', { class: 'lbl' }, '品牌（* 通用）'), learnBrand),
+            el('label', { class: 'field' }, el('span', { class: 'lbl' }, '版本（* 通用）'), learnVersion),
+            el('label', { class: 'field' }, el('span', { class: 'lbl' }, '项目（* 通用）'), learnProject)),
+          learnPreview,
           el('div', { class: 'row' },
             el('label', { class: 'field' }, el('span', { class: 'lbl' }, '来源标题'), titleInput),
             el('label', { class: 'field' }, el('span', { class: 'lbl' }, '类型'), kindSelect),
@@ -1409,8 +1577,8 @@
 
   async function renderPending() {
     const [terms, corrections] = await Promise.all([
-      api(`/api/terms?brand=${encodeURIComponent(state.brand)}&version=${encodeURIComponent(state.version)}&status=candidate`),
-      api(`/api/corrections?brand=${encodeURIComponent(state.brand)}&version=${encodeURIComponent(state.version)}&status=candidate`),
+      api(`/api/terms?brand=${encodeURIComponent(state.brand)}&version=${encodeURIComponent(state.version)}&project=${encodeURIComponent(state.project)}&status=candidate`),
+      api(`/api/corrections?brand=${encodeURIComponent(state.brand)}&version=${encodeURIComponent(state.version)}&project=${encodeURIComponent(state.project)}&status=candidate`),
     ]);
     const l = state.learn;
     if (l.tab === 'terms' && terms.length === 0 && corrections.length) l.tab = 'corrections';
@@ -1451,7 +1619,7 @@
     }
     return el('section', { class: 'card' },
       el('div', { class: 'card-head' },
-        el('div', {}, el('h2', { class: 'card-title' }, '待审核候选'), el('p', { class: 'card-sub' }, `${state.brand} · ${state.version}`)),
+        el('div', {}, el('h2', { class: 'card-title' }, '待审核候选'), el('p', { class: 'card-sub' }, scopeLabel())),
         tabs),
       table);
   }
@@ -1475,7 +1643,9 @@
   function termForm(item = null) {
     const form = el('div', { class: 'stack' });
     const isEdit = !!item;
+    const scope = scopeFields(item);
     const fields = {
+      scopeSel: scope.scopeSel, brand: scope.brand, version: scope.version, project: scope.project,
       source_term: el('input', { class: 'input', value: item?.source_term || '' }),
       target_term: el('input', { class: 'input', value: item?.target_term || '' }),
       source_lang: el('select', { class: 'input' }, langOptions(item?.source_lang || 'zh')),
@@ -1488,6 +1658,12 @@
       ),
     };
     form.append(
+      el('div', { class: 'row' },
+        el('label', { class: 'field' }, el('span', { class: 'lbl' }, '适用范围'), fields.scopeSel),
+        el('label', { class: 'field' }, el('span', { class: 'lbl' }, '品牌（* 通用）'), fields.brand),
+        el('label', { class: 'field' }, el('span', { class: 'lbl' }, '版本（* 通用）'), fields.version),
+        el('label', { class: 'field' }, el('span', { class: 'lbl' }, '项目（* 通用）'), fields.project),
+      ),
       el('div', { class: 'row' },
         el('label', { class: 'field' }, el('span', { class: 'lbl' }, '源术语'), fields.source_term),
         el('label', { class: 'field' }, el('span', { class: 'lbl' }, '目标术语'), fields.target_term),
@@ -1518,8 +1694,9 @@
           const target = fields.target_term.value.trim();
           if (!source || !target) { toast('源术语和目标术语都必填', true); return; }
           const body = {
-            brand: item?.brand || state.brand,
-            version: item?.version || state.version,
+            brand: fields.brand.value.trim() || '*',
+            version: fields.version.value.trim() || '*',
+            project: fields.project.value.trim() || '*',
             source_lang: fields.source_lang.value,
             target_lang: fields.target_lang.value,
             domain: fields.domain.value.trim() || null,
@@ -1546,10 +1723,16 @@
 
   async function renderTerms() {
     const t = state.terms;
+    const sf = t.scopeFilter || 'current';
     const params = new URLSearchParams({ brand: state.brand, version: state.version });
+    if (sf === 'all') params.set('all_scopes', 'true');
+    else params.set('project', state.project);
     if (t.status) params.set('status', t.status);
     if (t.q.trim()) params.set('q', t.q.trim());
-    t.items = await api(`/api/terms?${params}`);
+    let items = await api(`/api/terms?${params}`);
+    if (sf === 'project') items = items.filter((it) => it.project === state.project && it.project !== '*');
+    else if (sf === 'general') items = items.filter((it) => it.project === '*');
+    t.items = items;
     t.loaded = true;
     activeActions().replaceChildren(
       el('button', { class: 'btn primary', onclick: () => openTermModal() }, '新增术语')
@@ -1565,18 +1748,25 @@
         el('select', { class: 'input', onchange: (e) => { t.status = e.target.value; renderView(); } },
           el('option', { value: '' }, '全部'),
           Object.entries(STATUS_LABEL).map(([key, label]) => el('option', { value: key, selected: t.status === key }, label)))),
+      el('label', { class: 'field', style: 'flex:0 0 auto' }, el('span', { class: 'lbl' }, '范围'),
+        el('select', { class: 'input', onchange: (e) => { t.scopeFilter = e.target.value; renderView(); } },
+          el('option', { value: 'current', selected: sf === 'current' }, '当前范围+通用'),
+          el('option', { value: 'project', selected: sf === 'project' }, '仅当前项目'),
+          el('option', { value: 'general', selected: sf === 'general' }, '仅通用'),
+          el('option', { value: 'all', selected: sf === 'all' }, '全部'))),
       el('div', { class: 'field', style: 'flex:0 0 auto' },
         el('button', { class: 'btn', onclick: () => { renderView(); } }, '筛选')),
     );
     const table = t.items.length ? el('div', { class: 'table-wrap' }, el('table', { class: 'data' },
       el('thead', {}, el('tr', {},
-        el('th', {}, '源术语'), el('th', {}, '目标术语'), el('th', {}, '语言对'), el('th', {}, '业务域'),
+        el('th', {}, '源术语'), el('th', {}, '目标术语'), el('th', {}, '语言对'), el('th', {}, '范围'), el('th', {}, '业务域'),
         el('th', {}, '状态'), el('th', {}, '来源'), el('th', {}, '操作'))),
       el('tbody', {}, t.items.map((item) => el('tr', {},
         el('td', { class: 'cell-source' }, item.source_term,
           item.aliases.length ? el('div', { class: 'small muted' }, `别名：${item.aliases.join(' / ')}`) : null),
         el('td', { class: 'cell-target' }, item.target_term),
         el('td', { class: 'mono small' }, `${item.source_lang}→${item.target_lang}`),
+        el('td', { style: 'white-space:nowrap' }, scopeBadge(item)),
         el('td', { class: 'small' }, item.domain || '—'),
         el('td', {}, el('span', { class: `tag ${item.status}` }, STATUS_LABEL[item.status] || item.status)),
         el('td', { class: 'cell-note' }, item.source_ref || '—', item.note ? el('div', { class: 'small' }, item.note) : null),
@@ -1607,7 +1797,9 @@
 
   // =============================================================== corrections
   function correctionForm(item = null) {
+    const scope = scopeFields(item);
     const fields = {
+      scopeSel: scope.scopeSel, brand: scope.brand, version: scope.version, project: scope.project,
       source_span: el('input', { class: 'input', value: item?.source_span || '' }),
       accepted: el('input', { class: 'input', value: item?.accepted || '' }),
       rejected: el('input', { class: 'input', value: (item?.rejected || []).join('；'), placeholder: '多个用分号分隔' }),
@@ -1619,6 +1811,12 @@
         Object.entries(STATUS_LABEL).map(([key, label]) => el('option', { value: key, selected: (item?.status || 'approved') === key }, label))),
     };
     const form = el('div', { class: 'stack' },
+      el('div', { class: 'row' },
+        el('label', { class: 'field' }, el('span', { class: 'lbl' }, '适用范围'), fields.scopeSel),
+        el('label', { class: 'field' }, el('span', { class: 'lbl' }, '品牌（* 通用）'), fields.brand),
+        el('label', { class: 'field' }, el('span', { class: 'lbl' }, '版本（* 通用）'), fields.version),
+        el('label', { class: 'field' }, el('span', { class: 'lbl' }, '项目（* 通用）'), fields.project),
+      ),
       el('label', { class: 'field' }, el('span', { class: 'lbl' }, '源片段'), fields.source_span),
       el('div', { class: 'row' },
         el('label', { class: 'field' }, el('span', { class: 'lbl' }, '认可的译法'), fields.accepted),
@@ -1649,8 +1847,9 @@
             toast('源片段和认可译法必填', true); return;
           }
           const body = {
-            brand: item?.brand || state.brand,
-            version: item?.version || state.version,
+            brand: fields.brand.value.trim() || '*',
+            version: fields.version.value.trim() || '*',
+            project: fields.project.value.trim() || '*',
             source_lang: fields.source_lang.value,
             target_lang: fields.target_lang.value,
             domain: fields.domain.value.trim() || null,
@@ -1677,10 +1876,16 @@
 
   async function renderCorrections() {
     const c = state.corrections;
+    const sf = c.scopeFilter || 'current';
     const params = new URLSearchParams({ brand: state.brand, version: state.version });
+    if (sf === 'all') params.set('all_scopes', 'true');
+    else params.set('project', state.project);
     if (c.status) params.set('status', c.status);
     if (c.q.trim()) params.set('q', c.q.trim());
-    c.items = await api(`/api/corrections?${params}`);
+    let items = await api(`/api/corrections?${params}`);
+    if (sf === 'project') items = items.filter((it) => it.project === state.project && it.project !== '*');
+    else if (sf === 'general') items = items.filter((it) => it.project === '*');
+    c.items = items;
     c.loaded = true;
     activeActions().replaceChildren(
       el('button', { class: 'btn primary', onclick: () => openCorrectionModal() }, '新增纠错')
@@ -1696,18 +1901,25 @@
         el('select', { class: 'input', onchange: (e) => { c.status = e.target.value; renderView(); } },
           el('option', { value: '' }, '全部'),
           Object.entries(STATUS_LABEL).map(([key, label]) => el('option', { value: key, selected: c.status === key }, label)))),
+      el('label', { class: 'field', style: 'flex:0 0 auto' }, el('span', { class: 'lbl' }, '范围'),
+        el('select', { class: 'input', onchange: (e) => { c.scopeFilter = e.target.value; renderView(); } },
+          el('option', { value: 'current', selected: sf === 'current' }, '当前范围+通用'),
+          el('option', { value: 'project', selected: sf === 'project' }, '仅当前项目'),
+          el('option', { value: 'general', selected: sf === 'general' }, '仅通用'),
+          el('option', { value: 'all', selected: sf === 'all' }, '全部'))),
       el('div', { class: 'field', style: 'flex:0 0 auto' },
         el('button', { class: 'btn', onclick: () => { renderView(); } }, '筛选')),
     );
     const table = c.items.length ? el('div', { class: 'table-wrap' }, el('table', { class: 'data' },
       el('thead', {}, el('tr', {},
-        el('th', {}, '源片段'), el('th', {}, '认可译法'), el('th', {}, '拒绝译法'), el('th', {}, '语言对'),
+        el('th', {}, '源片段'), el('th', {}, '认可译法'), el('th', {}, '拒绝译法'), el('th', {}, '语言对'), el('th', {}, '范围'),
         el('th', {}, '状态'), el('th', {}, '来源'), el('th', {}, '操作'))),
       el('tbody', {}, c.items.map((item) => el('tr', {},
         el('td', { class: 'cell-source' }, item.source_span),
         el('td', { class: 'cell-target' }, item.accepted),
         el('td', { class: 'mono small' }, (item.rejected || []).join(' / ') || '—'),
         el('td', { class: 'mono small' }, `${item.source_lang}→${item.target_lang}`),
+        el('td', { style: 'white-space:nowrap' }, scopeBadge(item)),
         el('td', {}, el('span', { class: `tag ${item.status}` }, STATUS_LABEL[item.status] || item.status)),
         el('td', { class: 'cell-note' }, item.source_ref || '—', item.note ? el('div', { class: 'small' }, item.note) : null),
         el('td', { class: 'cell-actions' },
@@ -1730,6 +1942,7 @@
       name: el('input', { class: 'input', value: item?.name || '' }),
       brand: el('input', { class: 'input', value: item?.brand || state.brand, placeholder: '*' }),
       version: el('input', { class: 'input', value: item?.version || state.version, placeholder: '*' }),
+      project: el('input', { class: 'input', value: item?.project || '*', placeholder: '*' }),
       lang_pair: el('input', { class: 'input', value: item?.lang_pair || '*', placeholder: 'zh-en 或 *' }),
       tone: el('select', { class: 'input' },
         REGISTERS.map(([key, label]) => el('option', { value: key, selected: (item?.tone || 'formal') === key }, label))),
@@ -1747,6 +1960,7 @@
       el('div', { class: 'row' },
         el('label', { class: 'field' }, el('span', { class: 'lbl' }, '品牌（* 为通用）'), fields.brand),
         el('label', { class: 'field' }, el('span', { class: 'lbl' }, '版本（* 为通用）'), fields.version),
+        el('label', { class: 'field' }, el('span', { class: 'lbl' }, '项目（* 为通用）'), fields.project),
         el('label', { class: 'field' }, el('span', { class: 'lbl' }, '语言对（* 为通用）'), fields.lang_pair),
       ),
       el('label', { class: 'field' }, el('span', { class: 'lbl' }, '系统提示词'), fields.system_prompt),
@@ -1779,6 +1993,7 @@
             name: fields.name.value.trim(),
             brand: fields.brand.value.trim() || '*',
             version: fields.version.value.trim() || '*',
+            project: fields.project.value.trim() || '*',
             lang_pair: fields.lang_pair.value.trim() || '*',
             tone: fields.tone.value,
             system_prompt: fields.system_prompt.value.trim(),
@@ -1819,6 +2034,7 @@
           active ? el('span', { class: 'tag approved' }, '翻译页使用中') : null),
         el('div', { class: 'persona-meta' },
           el('span', { class: 'tag neutral' }, persona.brand === '*' && persona.version === '*' ? '通用' : `${persona.brand} · ${persona.version}`),
+          persona.project && persona.project !== '*' ? el('span', { class: 'tag neutral' }, `项目 ${persona.project}`) : null,
           el('span', { class: 'tag neutral' }, persona.lang_pair === '*' ? '所有语言对' : persona.lang_pair),
           el('span', { class: 'tag neutral' }, REGISTERS.find(([k]) => k === persona.tone)?.[1] || persona.tone),
           persona.origin.startsWith('plugin:') ? el('span', {
@@ -1853,6 +2069,124 @@
       ));
     }
     activeView().replaceChildren(grid);
+  }
+
+  // ================================================================== polish
+  // 内置场景 key：可编辑、不可删除；默认场景也不可删除。
+  const POLISH_BUILTIN_KEYS = new Set([
+    'email', 'work_chat', 'private_chat', 'group_chat', 'announcement',
+    'ticket_reply', 'escalation', 'incident_notice', 'meeting_notes', 'release_note',
+    'faq', 'guide', 'quick_reply', 'formal_letter', 'training',
+  ]);
+
+  async function savePolishConfig(styles, defaultStyle) {
+    await api('/api/settings', { method: 'PUT', body: { polish: { default_style: defaultStyle, styles } } });
+    state.polishStyles = null;  // 翻译页「润色场景」下拉立即重新加载
+    state.settings = null;
+  }
+
+  function uniquePolishKey(key, styles) {
+    let candidate = `${key}_copy`;
+    let i = 2;
+    while (styles.some((st) => st.key === candidate)) candidate = `${key}_copy${i++}`;
+    return candidate;
+  }
+
+  function openPolishModal(style, allStyles, defaultStyle, isNew) {
+    const keyInput = el('input', {
+      class: 'input', value: style?.key || '', spellcheck: 'false',
+      placeholder: 'id（小写字母开头，可用数字 / 下划线，如 sms_reply）', disabled: !isNew,
+    });
+    const labelInput = el('input', { class: 'input', value: style?.label || '', placeholder: '中文名，如：短信回复' });
+    const instructionInput = el('textarea', {
+      class: 'input', rows: 6,
+      placeholder: '场景要求建议用英文写，例如：This is an SMS reply: one short sentence, answer first, no greeting; keep numbers and codes exact.',
+    }, style?.instruction || '');
+    openModal({
+      title: isNew ? '新建润色场景' : `编辑场景 · ${style?.label || style?.key}`,
+      body: el('div', { class: 'stack' },
+        el('div', { class: 'row' },
+          el('label', { class: 'field' }, el('span', { class: 'lbl' }, 'id（key）'), keyInput),
+          el('label', { class: 'field' }, el('span', { class: 'lbl' }, '名称（label）'), labelInput)),
+        el('label', { class: 'field' }, el('span', { class: 'lbl' }, '场景要求（instruction，喂给模型）'), instructionInput),
+        el('p', { class: 'small muted', style: 'margin:0' },
+          'id 用小写字母 / 数字 / 下划线；编号、错误码、菜单路径在任何场景都原样保留，不用写进要求。')),
+      actions: [{
+        label: '保存', class: 'primary',
+        onClick: async () => {
+          const key = keyInput.value.trim();
+          if (!/^[a-z][a-z0-9_]*$/.test(key)) { toast('id 需小写字母开头，只含小写字母、数字、下划线', true); return; }
+          if (isNew && allStyles.some((st) => st.key === key)) { toast(`id「${key}」已存在`, true); return; }
+          const entry = { key, label: labelInput.value.trim() || key, instruction: instructionInput.value.trim() };
+          const styles = isNew ? [...allStyles, entry] : allStyles.map((st) => (st.key === style.key ? entry : st));
+          const def = styles.some((st) => st.key === defaultStyle) ? defaultStyle : ((styles[0] || {}).key || '');
+          try {
+            await savePolishConfig(styles, def);
+            $('#modal').close();
+            toast(isNew ? `已新建场景「${entry.label}」，翻译页即可选用` : '场景已保存');
+            renderView();
+          } catch (error) { toast(error.message, true); }
+        },
+      }],
+    });
+    if (isNew) setTimeout(() => keyInput.focus(), 50);
+  }
+
+  async function renderPolish() {
+    const payload = await api('/api/settings');
+    state.settings = payload;
+    const polishCfg = payload.config.polish || { default_style: 'email', styles: [] };
+    const styles = polishCfg.styles || [];
+    const defaultStyle = styles.some((st) => st.key === polishCfg.default_style)
+      ? polishCfg.default_style : ((styles[0] || {}).key || '');
+    activeActions().replaceChildren(
+      el('button', { class: 'btn primary', onclick: () => openPolishModal(null, styles, defaultStyle, true) }, '＋ 新建场景'));
+    const grid = el('div', { class: 'persona-grid' });
+    for (const st of styles) {
+      const builtin = POLISH_BUILTIN_KEYS.has(st.key);
+      const isDefault = st.key === defaultStyle;
+      grid.append(el('article', { class: `persona-card${isDefault ? ' active' : ''}` },
+        el('div', { style: 'display:flex;align-items:center;justify-content:space-between;gap:8px' },
+          el('h3', { class: 'persona-name' }, st.label || st.key),
+          isDefault ? el('span', { class: 'tag approved' }, '默认场景') : null),
+        el('div', { class: 'persona-meta' },
+          el('span', { class: 'tag neutral mono' }, st.key),
+          builtin ? el('span', { class: 'tag retired' }, '内置') : null),
+        el('p', { class: 'persona-prompt' }, st.instruction || '（没有填写场景要求）'),
+        el('div', { class: 'persona-actions' },
+          el('button', { class: 'btn sm', onclick: () => openPolishModal(st, styles, defaultStyle, false) }, '编辑'),
+          el('button', {
+            class: 'btn sm ghost',
+            onclick: () => openPolishModal(
+              { ...st, key: uniquePolishKey(st.key, styles), label: `${st.label || st.key} 副本` },
+              styles, defaultStyle, true),
+          }, '复制'),
+          !isDefault && !builtin ? el('button', {
+            class: 'btn sm ghost',
+            onclick: async () => {
+              if (!window.confirm(`删除场景「${st.label || st.key}」？`)) return;
+              try {
+                await savePolishConfig(styles.filter((x) => x.key !== st.key), defaultStyle);
+                toast('场景已删除');
+                renderView();
+              } catch (error) { toast(error.message, true); }
+            },
+          }, '删除') : null,
+          !isDefault ? el('button', {
+            class: 'btn sm ghost', title: '翻译页未选场景时使用它',
+            onclick: async () => {
+              try {
+                await savePolishConfig(styles, st.key);
+                toast(`已将「${st.label || st.key}」设为默认场景`);
+                renderView();
+              } catch (error) { toast(error.message, true); }
+            },
+          }, '设为默认') : null),
+        (isDefault || !builtin) ? null : el('p', { class: 'small muted', style: 'margin:0' }, '内置场景可编辑、不可删除；默认场景也不可删除。')));
+    }
+    activeView().replaceChildren(styles.length
+      ? grid
+      : el('section', { class: 'card' }, emptyBlock('还没有润色场景', '点右上角「＋ 新建场景」新建一个。')));
   }
 
   // ================================================================== plugins
@@ -2594,66 +2928,14 @@
         el('div', { class: 'row row-tight', style: 'align-items:center' }, retrievalSaveBtn),
       ));
 
-    // ---- 润色场景（先润色原文用的场景类型）----
-    const polishCfg = cfg.polish || { default_style: 'email', styles: [] };
-    const polishList = el('div', { class: 'stack', style: 'gap:8px' });
-    const polishRows = [];
-    const polishDefault = el('select', { class: 'input' });
-    function refreshPolishDefault() {
-      const keys = polishRows.map((row) => row.key.value.trim()).filter(Boolean);
-      const cur = polishDefault.value || polishCfg.default_style;
-      polishDefault.replaceChildren(...keys.map((k) => el('option', { value: k, selected: k === cur }, k)));
-    }
-    function polishRow(st) {
-      const key = el('input', { class: 'input', value: st.key || '', placeholder: 'key（英文小写）' });
-      const label = el('input', { class: 'input', value: st.label || '', placeholder: '显示名' });
-      const instruction = el('input', { class: 'input', value: st.instruction || '',
-        placeholder: '场景要求（喂给模型的指令，如：客户邮件要有问候和署名）' });
-      const row = { key, label, instruction };
-      const del = el('button', { class: 'btn sm ghost' }, '删除');
-      del.onclick = () => { const i = polishRows.indexOf(row); if (i >= 0) polishRows.splice(i, 1); wrap.remove(); refreshPolishDefault(); };
-      const wrap = el('div', { class: 'row', style: 'align-items:flex-end;margin:0' },
-        el('label', { class: 'field', style: 'flex:0 0 130px' }, el('span', { class: 'lbl' }, 'Key'), key),
-        el('label', { class: 'field', style: 'flex:0 0 110px' }, el('span', { class: 'lbl' }, '名称'), label),
-        el('label', { class: 'field', style: 'flex:1 1 320px' }, el('span', { class: 'lbl' }, '场景要求'), instruction),
-        del);
-      key.oninput = refreshPolishDefault;
-      polishRows.push(row);
-      polishList.append(wrap);
-      return row;
-    }
-    (polishCfg.styles || []).forEach(polishRow);
-    refreshPolishDefault();
-    const addPolishBtn = el('button', { class: 'btn sm ghost' }, '＋ 新增场景');
-    addPolishBtn.onclick = () => { polishRow({}); refreshPolishDefault(); };
-    const savePolishBtn = el('button', { class: 'btn sm primary' }, '保存润色场景');
-    savePolishBtn.onclick = async () => {
-      const styles = polishRows
-        .map((row) => ({
-          key: row.key.value.trim(),
-          label: row.label.value.trim() || row.key.value.trim(),
-          instruction: row.instruction.value.trim(),
-        }))
-        .filter((st) => st.key);
-      if (!styles.length) { toast('至少保留一个场景', true); return; }
-      try {
-        await api('/api/settings', { method: 'PUT', body: {
-          polish: { default_style: polishDefault.value || styles[0].key, styles },
-        } });
-        state.polishStyles = null;  // force home selector to reload
-        toast('润色场景已保存，翻译页勾选「先润色原文」即可选');
-      } catch (error) { toast(error.message, true); }
-    };
+    // ---- 润色场景（先润色原文）：已升级为独立管理页，这里只留入口 ----
     const polishCard = el('section', { class: 'card' },
       el('div', { class: 'card-head' }, el('div', {},
         el('h2', { class: 'card-title' }, '润色场景（先润色原文）'),
-        el('p', { class: 'card-sub' }, '翻译页勾选「先润色原文」后，按这里的场景要求先把原文写得更得体：邮件要有问候署名、工作聊天开门见山、私聊口语简短、群聊照顾全组、公告中性结构化。可增删场景或改写要求，编号/错误码/菜单路径任何场景都原样保留。'))),
-      el('div', { class: 'stack' },
-        polishList,
-        el('div', { class: 'row row-tight', style: 'align-items:center' },
-          addPolishBtn,
-          el('label', { class: 'field', style: 'flex:0 0 180px;margin-left:auto' }, el('span', { class: 'lbl' }, '默认场景'), polishDefault),
-          savePolishBtn)));
+        el('p', { class: 'card-sub' }, '翻译页勾选「先润色原文」后，按场景要求先把原文写得更得体：15 个内置场景（邮件 / 工作聊天 / 私聊 / 群聊 / 公告通知 / 工单回复 / 客诉致歉 / 故障公告 / 会议纪要 / 发版说明 / FAQ / 操作指引 / 即时快答 / 正式函件 / 培训材料）加自定义场景，全部在独立页面里新建、编辑、复制、删除和设为默认。'))),
+      el('div', { class: 'row row-tight', style: 'align-items:center' },
+        el('a', { class: 'btn sm primary', href: '#/polish' }, '打开「润色场景」管理页'),
+        el('span', { class: 'small muted' }, '编号 / 错误码 / 菜单路径任何场景都原样保留；翻译页未选场景时用默认场景。')));
 
     const themeSelect = el('select', { class: 'input', id: 'theme-select', onchange: (e) => applyTheme(e.target.value) },
       ...THEME_GROUPS.map((g) => el('optgroup', { label: g.label },
@@ -2668,13 +2950,16 @@
           el('button', { class: 'btn sm ghost', onclick: () => openCustomThemeModal() }, '自定义…'),
           el('button', { class: 'btn sm ghost', onclick: () => { localStorage.removeItem(LS_CUSTOM); applyTheme('paper'); toast('已恢复默认主题'); } }, '恢复默认')),
         el('div', { class: 'row', style: 'align-items:center' },
-          el('label', { class: 'field', style: 'flex:0 0 260px' }, el('span', { class: 'lbl' }, '英文字体'),
-            el('select', { class: 'input', id: 'font-en', onchange: (e) => applyFonts({ ...fontPrefs(), en: e.target.value }) },
-              ...FONT_EN.map(([v, l]) => el('option', { value: v, selected: v === fontPrefs().en }, l)))),
-          el('label', { class: 'field', style: 'flex:0 0 260px' }, el('span', { class: 'lbl' }, '中文字体'),
-            el('select', { class: 'input', id: 'font-zh', onchange: (e) => applyFonts({ ...fontPrefs(), zh: e.target.value }) },
-              ...FONT_ZH.map(([v, l]) => el('option', { value: v, selected: v === fontPrefs().zh }, l)))),
-          el('span', { class: 'small muted', style: 'align-self:center' }, '中英文分别生效，即时预览，只存本机浏览器'))));
+          ...Object.entries(SCRIPT_FONTS).map(([key, meta]) => el('label', { class: 'field', style: 'flex:1 1 230px' },
+            el('span', { class: 'lbl' }, meta.label),
+            el('select', { class: 'input', id: `font-${key}`, onchange: (e) => applyFonts({ ...fontPrefs(), [key]: e.target.value }) },
+              ...meta.options.map(([v, l]) => el('option', { value: v, selected: v === fontPrefs()[key] }, l)))))),
+        el('div', { class: 'row', style: 'align-items:center' },
+          ...[['src', '原文区字体'], ['dst', '译文区字体']].map(([key, label]) => el('label', { class: 'field', style: 'flex:1 1 230px' },
+            el('span', { class: 'lbl' }, label),
+            el('select', { class: 'input', id: `font-${key}`, onchange: (e) => applyFonts({ ...fontPrefs(), [key]: e.target.value }) },
+              ...PANE_FONT_OPTIONS.map(([v, l]) => el('option', { value: v, selected: v === fontPrefs()[key] }, l))))),
+          el('span', { class: 'small muted', style: 'align-self:center' }, '「自动」跟随翻译页语言对；越南语用拉丁字母走「拉丁」；即时预览，只存本机浏览器'))));
 
     // ---- 产品与分类（品牌/版本/业务域，供主页工作范围与术语隔离用）----
     const productList = el('div', { class: 'stack', style: 'gap:8px' });
@@ -2727,6 +3012,59 @@
           el('span', { class: 'small muted', style: 'margin-left:auto' }, '删除只影响选择列表，不删已有术语数据'),
           saveProductsBtn)));
 
+    // ---- 项目（客户 / 实施项目范围：术语、纠错、人设、学习都可绑定到项目）----
+    const projectCfgList = el('div', { class: 'stack', style: 'gap:8px' });
+    const projectCfgRows = [];
+    function projectCfgRow(pr) {
+      const id = el('input', { class: 'input', value: pr.id || '', placeholder: '项目 id（英文，如 acme_rollout）' });
+      const name = el('input', { class: 'input', value: pr.name || '', placeholder: '项目名' });
+      const brands = el('input', { class: 'input', value: (pr.brands || ['*']).join(', '), placeholder: '关联产品 id，逗号分隔（* 为全部）' });
+      const domains = el('input', { class: 'input', value: (pr.domains || []).join(', '), placeholder: '业务域分类，逗号分隔' });
+      const note = el('input', { class: 'input', value: pr.note || '', placeholder: '备注（可选）' });
+      const row = { id, name, brands, domains, note };
+      const del = el('button', { class: 'btn sm ghost' }, '删除');
+      del.onclick = () => { const i = projectCfgRows.indexOf(row); if (i >= 0) projectCfgRows.splice(i, 1); wrap.remove(); };
+      const wrap = el('div', { class: 'row', style: 'align-items:flex-end;margin:0' },
+        el('label', { class: 'field', style: 'flex:1 1 140px' }, el('span', { class: 'lbl' }, '项目 id'), id),
+        el('label', { class: 'field', style: 'flex:1 1 120px' }, el('span', { class: 'lbl' }, '名称'), name),
+        el('label', { class: 'field', style: 'flex:1 1 150px' }, el('span', { class: 'lbl' }, '关联产品'), brands),
+        el('label', { class: 'field', style: 'flex:1 1 150px' }, el('span', { class: 'lbl' }, '业务域分类'), domains),
+        el('label', { class: 'field', style: 'flex:1 1 140px' }, el('span', { class: 'lbl' }, '备注'), note),
+        del);
+      projectCfgRows.push(row);
+      projectCfgList.append(wrap);
+      return row;
+    }
+    (cfg.projects || []).forEach(projectCfgRow);
+    const addProjectBtn = el('button', { class: 'btn sm ghost' }, '＋ 添加项目');
+    addProjectBtn.onclick = () => projectCfgRow({});
+    const saveProjectsBtn = el('button', { class: 'btn sm primary' }, '保存项目列表');
+    saveProjectsBtn.onclick = async () => {
+      const projects = projectCfgRows
+        .map((row) => ({
+          id: row.id.value.trim(),
+          name: row.name.value.trim(),
+          brands: row.brands.value.split(/[,，]/).map((x) => x.trim()).filter(Boolean),
+          domains: row.domains.value.split(/[,，]/).map((x) => x.trim()).filter(Boolean),
+          note: row.note.value.trim(),
+        }))
+        .filter((pr) => pr.id);
+      try {
+        await api('/api/settings', { method: 'PUT', body: { projects } });
+        await refreshOverview();
+        toast('项目列表已保存，左上角「当前工作范围」即可选到');
+      } catch (error) { toast(error.message, true); }
+    };
+    const projectsCard = el('section', { class: 'card' },
+      el('div', { class: 'card-head' }, el('div', {},
+        el('h2', { class: 'card-title' }, '项目'),
+        el('p', { class: 'card-sub' }, '项目用于不同客户/实施项目的叫法差异；术语、纠错、人设、学习都可绑定到项目，翻译时项目词条优先于通用词条。'))),
+      el('div', { class: 'stack' },
+        projectCfgList,
+        el('div', { class: 'row row-tight', style: 'align-items:center' }, addProjectBtn,
+          el('span', { class: 'small muted', style: 'margin-left:auto' }, '删除只影响选择列表，不删已有数据'),
+          saveProjectsBtn)));
+
     activeView().replaceChildren(
       modelsCard,
       taskCard,
@@ -2734,6 +3072,7 @@
       polishCard,
       appearanceCard,
       productsCard,
+      projectsCard,
       el('section', { class: 'card' },
         el('div', { class: 'card-head' }, el('div', {}, el('h2', { class: 'card-title' }, '推理后端'),
           el('p', { class: 'card-sub' }, '所有引擎都走 OpenAI 兼容协议：Ollama 默认 http://localhost:11434/v1，llama.cpp server 默认 http://localhost:8080/v1，vLLM 默认 http://localhost:8000/v1。'))),
@@ -2836,6 +3175,7 @@
     syncScope();
     $('#scope-brand').value = state.brand;
     $('#scope-version').value = state.version;
+    $('#scope-project').value = state.project;
     await refreshOverview();
     await refreshPersonas().catch(() => {});
     navigate();

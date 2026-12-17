@@ -25,6 +25,8 @@ class TermEntry(_Base):
     id: str = ""
     brand: str = Field(min_length=1)
     version: str = Field(min_length=1)
+    # "*" = 通用（所有项目生效）；否则只在该项目的工作范围内生效。
+    project: str = "*"
     source_lang: str = Field(min_length=2)
     target_lang: str = Field(min_length=2)
     domain: str | None = None
@@ -43,6 +45,7 @@ class Correction(_Base):
     id: str = ""
     brand: str = Field(min_length=1)
     version: str = Field(min_length=1)
+    project: str = "*"
     source_lang: str = Field(min_length=2)
     target_lang: str = Field(min_length=2)
     domain: str | None = None
@@ -66,6 +69,7 @@ class Persona(_Base):
     id: str = ""
     brand: str = "*"
     version: str = "*"
+    project: str = "*"
     name: str = Field(min_length=1)
     lang_pair: str = "*"
     tone: Register = "formal"
@@ -81,6 +85,7 @@ class Document(_Base):
     id: str = ""
     brand: str = Field(min_length=1)
     version: str = Field(min_length=1)
+    project: str = "*"
     title: str = Field(min_length=1)
     kind: DocumentKind = "doc"
     source_lang: str = Field(min_length=2)
@@ -96,6 +101,21 @@ class Product(_Base):
     id: str = Field(min_length=1)
     name: str = ""
     versions: list[str] = Field(default_factory=list)
+    domains: list[str] = Field(default_factory=list)
+    note: str = ""
+
+
+class Project(_Base):
+    """A customer/rollout project; terms and knowledge can be scoped to it.
+
+    ``brands`` lists the product lines the project covers ("*" = all);
+    ``domains`` is the project's own category list (empty = inherit the
+    product's categories).
+    """
+
+    id: str = Field(min_length=1)
+    name: str = ""
+    brands: list[str] = Field(default_factory=lambda: ["*"])
     domains: list[str] = Field(default_factory=list)
     note: str = ""
 
@@ -137,6 +157,50 @@ def _default_polish_styles() -> list["PolishStyle"]:
             "This is an announcement or notice: neutral, polite broadcast tone, "
             "structured, no personal asides."
         )),
+        PolishStyle(key="ticket_reply", label="工单回复", instruction=(
+            "This is a support ticket reply: restate the issue in one line, give "
+            "numbered steps, and say what happens next; polite, precise, no fluff."
+        )),
+        PolishStyle(key="escalation", label="客诉致歉", instruction=(
+            "This is a complaint or escalation reply: acknowledge the impact "
+            "sincerely, apologize once without over-apologizing, then state the "
+            "concrete fix and timeline; calm, professional."
+        )),
+        PolishStyle(key="incident_notice", label="故障公告", instruction=(
+            "This is an incident or outage notice: what happened, who is affected, "
+            "current status and when the next update comes; neutral, factual, no blame."
+        )),
+        PolishStyle(key="meeting_notes", label="会议纪要", instruction=(
+            "This is meeting minutes: neutral recorded tone, bullets for decisions "
+            "and action items with owners and dates, no personal commentary."
+        )),
+        PolishStyle(key="release_note", label="发版说明", instruction=(
+            "This is a release note: group changes under clear headings (new "
+            "features / fixes / known issues), keep version and module names exact, "
+            "neutral voice."
+        )),
+        PolishStyle(key="faq", label="FAQ 问答", instruction=(
+            "This is a FAQ entry: the question as one clear user-facing sentence, "
+            "the answer in short paragraphs or steps, address the reader as you, "
+            "no chit-chat."
+        )),
+        PolishStyle(key="guide", label="操作指引", instruction=(
+            "This is an operation guide: numbered imperative steps, name every menu "
+            "path and button exactly, warn about side effects before the step that "
+            "causes them."
+        )),
+        PolishStyle(key="quick_reply", label="即时快答", instruction=(
+            "This is a quick instant answer: one or two sentences, the answer first, "
+            "warm but no ceremony; keep codes, numbers and paths exact."
+        )),
+        PolishStyle(key="formal_letter", label="正式函件", instruction=(
+            "This is a formal letter: proper salutation and closing, complete "
+            "sentences, formal register, no contractions or informal abbreviations."
+        )),
+        PolishStyle(key="training", label="培训材料", instruction=(
+            "This is training material: briefly explain why, then the steps; simple "
+            "sentences, consistent terminology, friendly instructor tone."
+        )),
     ]
 
 
@@ -153,6 +217,8 @@ class TranslationRequest(_Base):
     target_lang: str = Field(default="en", min_length=2)
     brand: str = Field(min_length=1)
     version: str = Field(min_length=1)
+    # "*" = 通用范围：通用 + 当前产品/项目的知识都会参与；条目本身也可标通用/按产品/按项目。
+    project: str = "*"
     domain: str | None = None
     persona_id: str | None = None
     show_prompt: bool = False
@@ -171,6 +237,7 @@ class TranslationResult(_Base):
     target_lang: str
     brand: str
     version: str
+    project: str = "*"
     memory_hits: list[Correction] = Field(default_factory=list)
     term_hits: list[TermEntry] = Field(default_factory=list)
     persona: Persona | None = None
@@ -226,6 +293,7 @@ class HistoryEntry(_Base):
     id: str = ""
     brand: str = Field(min_length=1)
     version: str = Field(min_length=1)
+    project: str = "*"
     source_lang: str = Field(min_length=2)
     target_lang: str = Field(min_length=2)
     domain: str | None = None
@@ -253,6 +321,7 @@ class PersonaDistillRequest(_Base):
 
     brand: str = Field(min_length=1)
     version: str = Field(min_length=1)
+    project: str = "*"
     source_lang: str = Field(default="zh", min_length=2)
     target_lang: str = Field(default="en", min_length=2)
     limit: int = Field(default=30, ge=5, le=100)
@@ -263,6 +332,7 @@ class LearnRequest(_Base):
     content: str = Field(min_length=1)
     brand: str = Field(min_length=1)
     version: str = Field(min_length=1)
+    project: str = "*"
     title: str = Field(min_length=1)
     kind: DocumentKind = "doc"
     source_lang: str = Field(default="zh", min_length=2)
@@ -285,6 +355,7 @@ class PersonaInput(_Base):
     id: str | None = None
     brand: str = "*"
     version: str = "*"
+    project: str = "*"
     name: str = Field(min_length=1)
     lang_pair: str = "*"
     tone: Register = "formal"
@@ -425,6 +496,7 @@ class AppConfig(_Base):
     backend: BackendSettings = Field(default_factory=BackendSettings)
     default_brand: str = "kingdee_cloud_star"
     default_version: str = "v8"
+    default_project: str = "*"
     quality: QualitySettings = Field(default_factory=QualitySettings)
     routing: RoutingSettings = Field(default_factory=RoutingSettings)
     models: list[ModelProfile] = Field(default_factory=list)
@@ -435,4 +507,5 @@ class AppConfig(_Base):
     retrieval: RetrievalSettings = Field(default_factory=RetrievalSettings)
     polish: PolishSettings = Field(default_factory=PolishSettings)
     products: list[Product] = Field(default_factory=_default_products)
+    projects: list[Project] = Field(default_factory=list)
     enabled_plugins: list[str] | None = None
