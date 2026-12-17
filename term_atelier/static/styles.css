@@ -351,9 +351,23 @@ table.data tr:hover td { background: rgba(31, 92, 85, .035); }
 .compose-pane { display: flex; flex-direction: column; min-height: 320px; }
 .compose-pane + .compose-pane { border-left: 1px solid var(--line); }
 .pane-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 16px; border-bottom: 1px solid var(--line); background: rgba(234, 229, 217, .35); }
-.pane-lang { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--ink-2); white-space: nowrap; }
-.pane-lang select { border: 1px solid transparent; background: transparent; padding: 2px 4px; border-radius: 4px; font-family: var(--mono); font-size: 12px; max-width: 260px; }
-.pane-lang select:hover, .pane-lang select:focus { border-color: var(--line-2); background: var(--card); outline: none; }
+/* 语言胶囊：等宽小标 + 衬线语言名，渐变胶囊底 */
+.pane-lang {
+  display: inline-flex; align-items: center; gap: 7px; white-space: nowrap;
+  padding: 3px 8px 3px 11px; border: 1px solid var(--line-2); border-radius: 999px;
+  background: linear-gradient(180deg, var(--card), var(--paper-2));
+  box-shadow: 0 1px 2px rgba(22, 32, 29, .05);
+  font-family: var(--mono); font-size: 10px; letter-spacing: .12em; color: var(--ink-3);
+  transition: border-color .15s;
+}
+.pane-lang:hover { border-color: color-mix(in srgb, var(--teal) 45%, var(--line-2)); }
+.pane-lang select {
+  border: 0; background: transparent; padding: 2px 2px; outline: none; cursor: pointer;
+  font-family: var(--serif); font-size: 14px; font-weight: 600; color: var(--ink);
+  max-width: 240px; transition: color .15s;
+}
+.pane-lang select:hover { color: var(--teal); }
+.agent-topline .ta-arrow { color: var(--brass); font-size: 14px; font-weight: 700; }
 .pane-body { flex: 1; display: flex; }
 .pane-body textarea {
   flex: 1; border: 0; resize: none; padding: 18px; background: transparent;
@@ -518,7 +532,11 @@ details.prompt pre { margin: 0; padding: 0 14px 14px; font-family: var(--mono); 
 .inline-toggle { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ink-2); white-space: nowrap; cursor: pointer; }
 .inline-toggle input { accent-color: var(--teal); }
 
-.agent-topline { display: flex; align-items: center; flex-wrap: wrap; row-gap: 6px; gap: 10px; padding: 10px 22px; border-bottom: 1px solid var(--line); background: rgba(234, 229, 217, .3); }
+.agent-topline {
+  display: flex; align-items: center; flex-wrap: wrap; row-gap: 6px; gap: 10px;
+  padding: 10px 22px; border-bottom: 1px solid var(--line);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--paper-3) 60%, var(--card)), var(--card));
+}
 .agent-topline .spacer, .agent-controls .spacer, .agent-actions .spacer { flex: 1; }
 textarea.agent-input {
   /* 默认 A4 半页高（96dpi 下 A4 竖版 794px 的一半）；底边手柄可自由拖高/调矮 */
@@ -569,10 +587,17 @@ textarea.agent-input::placeholder { font-size: 12.5px; line-height: 1.7; color: 
 /* Aa 样式按钮与复制/粘贴：挤在语言对同一栏（agent-topline），样式设置收进 Aa 面板 */
 .ta-aa {
   font-family: var(--serif); font-weight: 700; font-size: 15px; line-height: 1;
-  width: 30px; height: 26px; border: 1px solid var(--line-2); border-radius: 6px;
-  background: var(--card); color: var(--ink-2); padding: 0;
+  width: 30px; height: 26px; border: 1px solid var(--line-brass); border-radius: 6px;
+  background: linear-gradient(180deg, var(--card), var(--brass-wash));
+  color: var(--brass-ink); padding: 0;
+  box-shadow: 0 1px 2px rgba(22, 32, 29, .06);
+  transition: border-color .15s, color .15s, box-shadow .15s, transform .12s;
 }
-.ta-aa:hover { border-color: var(--teal); color: var(--teal); }
+.ta-aa:hover {
+  border-color: var(--brass); color: var(--brass);
+  box-shadow: 0 3px 10px -4px color-mix(in srgb, var(--brass) 55%, transparent);
+  transform: translateY(-1px);
+}
 .ta-aa.active { border-color: var(--teal); background: var(--teal-wash); color: var(--teal-ink); }
 .agent-topline .ta-sep { width: 1px; height: 18px; background: var(--line-2); margin: 0 4px; flex: none; }
 .agent-topline .btn.sm { height: 26px; padding: 0 10px; font-size: 12px; gap: 5px; }
@@ -635,8 +660,20 @@ textarea.agent-input::placeholder { font-size: 12.5px; line-height: 1.7; color: 
 
 .plugin-foot { display: flex; gap: 6px; margin-top: auto; padding-top: 10px; }
 
-.model-pick { display: inline-flex; align-items: center; gap: 6px; }
-.model-pick select { border: 1px solid var(--line); background: var(--card); border-radius: 4px; padding: 2px 6px; font-size: 12px; max-width: 220px; }
+/* 模型胶囊：与语言胶囊同款 */
+.model-pick {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 3px 8px 3px 11px; border: 1px solid var(--line-2); border-radius: 999px;
+  background: linear-gradient(180deg, var(--card), var(--paper-2));
+  box-shadow: 0 1px 2px rgba(22, 32, 29, .05);
+  transition: border-color .15s;
+}
+.model-pick:hover { border-color: color-mix(in srgb, var(--brass) 50%, var(--line-2)); }
+.model-pick .small { font-family: var(--mono); font-size: 10px; letter-spacing: .12em; }
+.model-pick select {
+  border: 0; background: transparent; padding: 2px 4px; outline: none; cursor: pointer;
+  font-size: 12.5px; font-weight: 500; color: var(--ink); max-width: 220px;
+}
 @media (max-width: 640px) { .model-pick select { max-width: 150px; } }
 
 /* ---------------- workbench drawer ---------------- */

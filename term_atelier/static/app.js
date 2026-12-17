@@ -1097,7 +1097,7 @@
       taPanel.style.top = `${r.bottom + 6}px`;
     } }, 'Aa');
     const copySrc = el('button', {
-      class: 'btn sm ghost', title: '复制原文',
+      class: 'btn sm', title: '复制原文',
       onclick: async () => {
         if (!textArea.value.trim()) { toast('原文为空', true); return; }
         try { await navigator.clipboard.writeText(textArea.value); }
@@ -1106,7 +1106,7 @@
       },
     }, icon(ICONS.copy), '复制');
     const pasteSrc = el('button', {
-      class: 'btn sm ghost', title: '粘贴原文（框内已有内容则换行追加）',
+      class: 'btn sm', title: '粘贴原文（框内已有内容则换行追加）',
       onclick: async () => {
         let txt = '';
         try { txt = await navigator.clipboard.readText(); }
@@ -1168,7 +1168,7 @@
       ),
       el('div', { class: 'agent-topline' },
         el('span', { class: 'pane-lang' }, '源语言', sourceSelect),
-        el('span', { class: 'muted small' }, '→'),
+        el('span', { class: 'ta-arrow' }, '→'),
         el('span', { class: 'pane-lang' }, '目标语言', targetSelect),
         el('span', { class: 'ta-sep' }),
         aaBtn, copySrc, pasteSrc,
