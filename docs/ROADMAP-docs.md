@@ -20,16 +20,18 @@
 
 ```
 上传/粘贴 → 解析切分（段落/标题/表格结构，≤1200 字/段）
-  → 预扫描生成文档术语表（二期）
-  → 逐段调 /api/agent/translate（实时进度，逐段可见）
-  → 按序拼装 → 复制 / 下载原格式
+  → 预扫描生成文档术语表（/api/docs/glossary，页面先预览）
+  → 逐段调 /api/agent/translate（实时进度，逐段可见，每段可展开思考过程与引用知识）
+  → 按序拼装 → 复制 / 下载 .md / 导出原格式（docx/xlsx/pptx）
 ```
 
 ## 格式支持路线
 
 - **MVP（已完成）**：上传即走后端解析（txt / md / docx / pdf / xlsx / pptx / html / csv，复用
   `/api/parse-document`），按 ~1200 字切段逐段调 `/api/agent/translate`，完成后拼装全文，可复制 / 下载 .md
-- **二期**：按原格式导出（docx 回填段落、xlsx 回填单元格、pptx 回填文本框；pdf 只出对照译文）
+- **二期（已完成）**：`POST /api/parse-segments` 按段落/单元格/幻灯片切分并带定位；
+  `POST /api/export-document` 按段 id 回填译文导出原格式（docx/xlsx/pptx 保留样式与结构）；
+  `POST /api/docs/glossary` 程序化预扫描生成「本文档术语表」（不调模型），页面先给预览再翻译
 - **三期**：新后端任务化：POST /api/docs（上传）→ doc_id；POST /api/docs/{id}/translate → 后台 run；
   进度轮询/SSE；断点续翻；GET /api/docs/{id}/download；文档级"从本文档提炼纠错"一键入口
 
