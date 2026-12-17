@@ -294,7 +294,7 @@ def test_agent_run_records_history_and_edit_becomes_correction(client: TestClien
     correction = edited.json()["correction"]
     assert correction["accepted"] == "Voucher approval failed"
     assert correction["rejected"] == [old_final]
-    assert correction["status"] == "approved"
+    assert correction["status"] == "candidate"
     assert correction["origin"] == "edit"
     assert client.get(f"/api/history/{history_id}").json()["edited"] is True
     edited_only = client.get("/api/history", params={"edited_only": "true"}).json()["items"]

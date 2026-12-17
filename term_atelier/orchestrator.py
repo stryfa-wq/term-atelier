@@ -380,9 +380,9 @@ class Orchestrator:
             )
             if item.source_span != "*" and item.origin != "distilled"
         ]
-        active = [item for item in pool if item.status == "approved"]
+        fresh = [item for item in pool if item.status in ("candidate", "approved")]
         archived = [item for item in pool if item.status == "retired"]
-        corrections = active + (archived if include_archived else [])
+        corrections = fresh + (archived if include_archived else [])
         if len(corrections) < 3:
             raise ValueError(
                 "未归档的纠错不足 3 条：先积累几条（修改译文会自动记为纠错），"
@@ -437,7 +437,7 @@ class Orchestrator:
         # 读过的纠错归档：不再注入译文、不再进下次提炼输入，避免反复重读浪费 token
         archived_now = 0
         for item in sample:
-            if item.status == "approved":
+            if item.status in ("candidate", "approved"):
                 self.store.update_correction(
                     item.id, status="retired", note=f"{(item.note or '').strip()} · 已提炼归档".strip(" ·"),
                 )

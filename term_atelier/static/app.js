@@ -26,6 +26,8 @@
   const countryLabel = (code) => (COUNTRY_NAMES[code] ? `${COUNTRY_NAMES[code]} · ${code}` : code);
   const REGISTERS = [['formal', '正式'], ['technical', '技术文档'], ['casual', '口语/客服']];
   const STATUS_LABEL = { candidate: '待审核', approved: '已启用', retired: '已停用' };
+  // 纠错专用：单次纠错默认只是「待提炼」素材，AI 提炼+人工确认（或手动启用）才注入
+  const CORR_LABEL = { candidate: '待提炼', approved: '已启用', retired: '已归档' };
   const GUARD_LABEL = { clean: '通过', rewritten: '已改写', degraded: '需人工确认' };
 
   const state = {
@@ -2328,11 +2330,11 @@
   }
 
   // =============================================================== corrections
-  function correctionForm(item = null) {
+  function correctionForm(item = null, preset = {}) {
     const scope = scopeFields(item);
     const fields = {
       scopeSel: scope.scopeSel, brand: scope.brand, version: scope.version, project: scope.project,
-      source_span: el('input', { class: 'input', value: item?.source_span || '' }),
+      source_span: el('input', { class: 'input', value: preset.source_span ?? item?.source_span ?? '' }),
       accepted: el('input', { class: 'input', value: item?.accepted || '' }),
       rejected: el('input', { class: 'input', value: (item?.rejected || []).join('；'), placeholder: '多个用分号分隔' }),
       source_lang: el('select', { class: 'input' }, langOptions(item?.source_lang || 'zh')),
@@ -2340,7 +2342,7 @@
       domain: el('input', { class: 'input', value: item?.domain || '', placeholder: '可选' }),
       note: el('input', { class: 'input', value: item?.note || '', placeholder: '为什么这样译' }),
       status: el('select', { class: 'input' },
-        Object.entries(STATUS_LABEL).map(([key, label]) => el('option', { value: key, selected: (item?.status || 'approved') === key }, label))),
+        Object.entries(CORR_LABEL).map(([key, label]) => el('option', { value: key, selected: (preset.status ?? item?.status ?? 'approved') === key }, label))),
     };
     const form = el('div', { class: 'stack' },
       el('div', { class: 'row' },
@@ -2367,10 +2369,10 @@
     return { form, fields };
   }
 
-  function openCorrectionModal(item = null) {
-    const { form, fields } = correctionForm(item);
+  function openCorrectionModal(item = null, preset = {}) {
+    const { form, fields } = correctionForm(item, preset);
     openModal({
-      title: item ? '编辑纠错记忆' : '新增纠错记忆',
+      title: item ? '编辑纠错记忆' : (preset.source_span === '*' ? '新增全局规则' : '新增纠错记忆'),
       body: form,
       actions: [{
         label: item ? '保存' : '添加', class: 'primary',
@@ -2431,6 +2433,7 @@
       el('button', { class: 'btn ghost', 'data-distill': '1', title: '连已归档的历史纠错一起重读提炼（默认只读未归档的，省 token）', onclick: (e) => distillRules(e, true) }, 'AI 提炼（含归档）'),
       el('button', { class: 'btn', title: '把源片段与译法都相同的重复纠错并成一条，拒绝译法合并', onclick: consolidate }, '合并重复'),
       el('button', { class: 'btn primary', onclick: () => openCorrectionModal() }, '新增纠错'),
+      el('button', { class: 'btn', title: '人工直接新增一条全局规则（源片段为 *，启用后每次翻译都注入），不必等 AI 提炼', onclick: () => openCorrectionModal(null, { source_span: '*', status: 'approved' }) }, '新增规则'),
     );
     async function distillRules(ev, includeArchived) {
       const btns = [...document.querySelectorAll('[data-distill]')];
@@ -2458,6 +2461,25 @@
     const raws = c.items.filter((it) => it.source_span !== '*');
     const activeRules = rules.filter((it) => it.status === 'approved');
     const proposals = rules.filter((it) => it.status === 'candidate');
+    const archivedRaws = raws.filter((it) => it.status === 'retired');
+    const freshRaws = raws.filter((it) => it.status !== 'retired');
+    let purgeDays = 30;
+    async function purgeArchived() {
+      const cut = Date.now() - purgeDays * 86400000;
+      const old = archivedRaws.filter((it) => {
+        const t = Date.parse(it.updated_at || it.created_at || '');
+        return Number.isFinite(t) && t < cut;
+      });
+      if (!old.length) { toast(`没有早于 ${purgeDays} 天的归档可删`, true); return; }
+      if (!window.confirm(`删除 ${old.length} 条早于 ${purgeDays} 天的归档纠错？`)) return;
+      let done = 0;
+      for (const it of old) {
+        try { await api(`/api/corrections/${it.id}`, { method: 'DELETE' }); done += 1; } catch (e) { /* 单条失败继续 */ }
+      }
+      toast(`已删除 ${done} 条归档`);
+      state.corrections.loaded = false;
+      renderView();
+    }
     const filter = el('div', { class: 'row', style: 'align-items:flex-end' },
       el('label', { class: 'field' }, el('span', { class: 'lbl' }, '搜索'),
         el('input', {
@@ -2467,8 +2489,8 @@
         })),
       el('label', { class: 'field' }, el('span', { class: 'lbl' }, '状态'),
         el('select', { class: 'input', onchange: (e) => { c.status = e.target.value; renderView(); } },
-          el('option', { value: '' }, '全部'),
-          Object.entries(STATUS_LABEL).map(([key, label]) => el('option', { value: key, selected: c.status === key }, label)))),
+        el('option', { value: '' }, '全部'),
+        Object.entries(CORR_LABEL).map(([key, label]) => el('option', { value: key, selected: c.status === key }, label)))),
       el('label', { class: 'field', style: 'flex:0 0 auto' }, el('span', { class: 'lbl' }, '范围'),
         el('select', { class: 'input', onchange: (e) => { c.scopeFilter = e.target.value; renderView(); } },
           el('option', { value: 'current', selected: sf === 'current' }, '当前范围+通用'),
@@ -2488,7 +2510,7 @@
         el('td', { class: 'mono small', title: (item.rejected || []).join(' / ') }, (item.rejected || []).join(' / ') || '—'),
         el('td', { class: 'mono small' }, `${item.source_lang}→${item.target_lang}`),
         el('td', { style: 'white-space:nowrap' }, scopeBadge(item)),
-        el('td', {}, el('span', { class: `tag ${item.status}` }, STATUS_LABEL[item.status] || item.status)),
+        el('td', {}, el('span', { class: `tag ${item.status}` }, CORR_LABEL[item.status] || item.status)),
         el('td', { class: 'cell-note' }, item.source_ref || '—', item.note ? el('div', { class: 'small' }, item.note) : null),
         el('td', { class: 'cell-actions' },
           item.status !== 'approved' ? el('button', { class: 'btn sm primary', onclick: () => reviewItem('corrections', item.id, 'approved') }, '启用') : null,
@@ -2509,20 +2531,22 @@
     const digest = el('section', { class: 'card corr-digest' },
       el('div', { class: 'digest-stats' },
         el('span', { class: 'digest-num' }, `单次纠错 ${raws.length} 条`),
-        el('span', { class: 'tag approved' }, `启用 ${approved}`),
-        el('span', { class: 'tag candidate' }, `待确认 ${pending}`),
+        el('span', { class: 'tag approved' }, `已启用 ${approved}`),
+        el('span', { class: 'tag candidate' }, `待提炼 ${pending}`),
         activeRules.length ? el('span', { class: 'tag approved' }, `生效规则 ${activeRules.length}`) : null,
         proposals.length ? el('span', { class: 'tag candidate' }, `AI 提案待确认 ${proposals.length}`) : null,
+        archivedRaws.length ? el('span', { class: 'tag retired' }, `已归档 ${archivedRaws.length}`) : null,
         dupGroups
           ? el('span', { class: 'tag candidate' }, `重复 ${dupGroups} 组`)
           : el('span', { class: 'small muted' }, '无重复'),
-        el('span', { class: 'small muted', style: 'margin-left:auto' }, '单次纠错只在原文命中时引用，不动全局；点右上「AI 提炼」让模型归纳可泛化规则，确认后生效')),
+        el('span', { class: 'small muted', style: 'margin-left:auto' }, '待提炼的纠错不注入翻译；「AI 提炼」归纳成规则、你确认后才全局生效；读过的自动归档，与最近新增分开存放')),
       rules.length ? el('div', { class: 'digest-rules' },
         activeRules.length ? el('div', {},
           el('p', { class: 'digest-rules-title' }, '生效规则（每次翻译都注入）'),
           el('ul', { class: 'digest-feed' }, activeRules.map((it) => el('li', {},
             el('span', { class: 'digest-good' }, it.accepted),
             el('span', { class: 'digest-meta' }, it.note || ''),
+            el('button', { class: 'btn sm ghost', onclick: () => openCorrectionModal(it) }, '编辑'),
             el('button', { class: 'btn sm ghost', onclick: () => reviewItem('corrections', it.id, 'retired') }, '停用'),
             el('button', { class: 'btn sm ghost', onclick: () => deleteItem('corrections', it.id) }, '删除'))))) : null,
         proposals.length ? el('div', {},
@@ -2530,14 +2554,29 @@
           el('ul', { class: 'digest-feed' }, proposals.map((it) => el('li', {},
             el('span', {}, it.accepted),
             el('span', { class: 'digest-meta' }, it.note || ''),
+            el('button', { class: 'btn sm ghost', onclick: () => openCorrectionModal(it) }, '编辑'),
             el('button', { class: 'btn sm primary', onclick: () => reviewItem('corrections', it.id, 'approved') }, '启用'),
             el('button', { class: 'btn sm ghost', onclick: () => reviewItem('corrections', it.id, 'retired') }, '忽略'),
             el('button', { class: 'btn sm ghost', onclick: () => deleteItem('corrections', it.id) }, '删除'))))) : null) : null,
-      raws.length ? el('ul', { class: 'digest-feed' }, raws.slice(0, 6).map((it) => el('li', {},
-        el('span', { class: 'digest-src' }, `「${it.source_span}」`),
-        (it.rejected || []).length ? el('span', { class: 'digest-bad' }, `别译作 ${(it.rejected || []).join('、')}`) : null,
-        el('span', { class: 'digest-good' }, `→ 译作「${it.accepted}」`),
-        el('span', { class: 'digest-meta' }, `${it.source_lang}→${it.target_lang} · ${STATUS_LABEL[it.status] || it.status}${it.source_ref ? ` · ${it.source_ref}` : ''}`)))) : null);
+      archivedRaws.length ? el('details', { class: 'digest-archived' },
+        el('summary', {}, `历史归档 ${archivedRaws.length} 条（提炼读过的不再重读、不注入；与最近新增分开）`),
+        el('div', { class: 'row', style: 'margin:10px 0 6px;align-items:flex-end;gap:8px' },
+          el('label', { class: 'field', style: 'flex:0 0 auto' }, el('span', { class: 'lbl' }, '清理范围'),
+            el('select', { class: 'input pref-ctl', onchange: (e) => { purgeDays = Number(e.target.value); } },
+              [7, 30, 90, 180].map((d) => el('option', { value: String(d), selected: d === 30 }, `早于 ${d} 天`)))),
+          el('button', { class: 'btn sm', onclick: purgeArchived }, '批量删除更早归档')),
+        el('ul', { class: 'digest-feed' }, archivedRaws.slice(0, 30).map((it) => el('li', {},
+          el('span', { class: 'digest-src' }, `「${(it.source_span || '').slice(0, 48)}」`),
+          el('span', { class: 'digest-good' }, `→ ${(it.accepted || '').slice(0, 64)}`),
+          el('span', { class: 'digest-meta' }, `${(it.updated_at || it.created_at || '').slice(0, 10)} · ${(it.note || '').slice(0, 40)}`),
+          el('button', { class: 'btn sm ghost', onclick: () => deleteItem('corrections', it.id) }, '删除'))))) : null,
+      freshRaws.length ? el('div', {},
+        el('p', { class: 'digest-rules-title' }, '最近新增（未归档）'),
+        el('ul', { class: 'digest-feed' }, freshRaws.slice(0, 6).map((it) => el('li', {},
+          el('span', { class: 'digest-src' }, `「${it.source_span}」`),
+          (it.rejected || []).length ? el('span', { class: 'digest-bad' }, `别译作 ${(it.rejected || []).join('、')}`) : null,
+          el('span', { class: 'digest-good' }, `→ 译作「${it.accepted}」`),
+          el('span', { class: 'digest-meta' }, `${it.source_lang}→${it.target_lang} · ${CORR_LABEL[it.status] || it.status}${it.source_ref ? ` · ${it.source_ref}` : ''}`))))) : null);
     activeView().replaceChildren(
       digest,
       el('section', { class: 'card' }, filter),

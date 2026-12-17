@@ -374,9 +374,9 @@ def create_app(data_dir: Path | None = None, plugin_root: Path | None = None) ->
             source_span=existing.source_text,
             accepted=payload.final_text,
             rejected=[existing.final_text],
-            status="approved",
+            status="candidate",
             origin="edit",
-            note="对话翻译中人工修改译文，自动记为纠错记忆。",
+            note="对话翻译中人工修改译文，记为待提炼纠错：AI 提炼并经你确认（或手动启用）后才注入翻译。",
         ))
         state.orchestrator.knowledge.index_correction(correction)
         return {
