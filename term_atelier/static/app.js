@@ -1104,7 +1104,7 @@
         catch (_) { textArea.select(); document.execCommand('copy'); }
         toast('已复制原文');
       },
-    }, '复制');
+    }, icon(ICONS.copy), '复制');
     const pasteSrc = el('button', {
       class: 'btn sm ghost', title: '粘贴原文（框内已有内容则换行追加）',
       onclick: async () => {
@@ -1118,7 +1118,7 @@
         textArea.focus();
         toast('已粘贴原文');
       },
-    }, '粘贴');
+    }, icon(ICONS.paste), '粘贴');
     const deepToggle = el('input', { type: 'checkbox', checked: t.deep !== false, onchange: (e) => { t.deep = e.target.checked; } });
     const polishStyleSelect = el('select', { class: 'input', style: 'height:28px;padding:3px 8px;font-size:12.5px;width:auto;max-width:150px',
       onchange: (e) => { t.polish_style = e.target.value; } },
@@ -3403,3 +3403,24 @@
 
   boot();
 })();
+  // 线性小图标（feather 风格，stroke 用 currentColor，自动跟随主题与文字色）。
+  function icon(paths, size = 13) {
+    const ns = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('width', size); svg.setAttribute('height', size);
+    svg.setAttribute('fill', 'none'); svg.setAttribute('stroke', 'currentColor');
+    svg.setAttribute('stroke-width', '2'); svg.setAttribute('stroke-linecap', 'round');
+    svg.setAttribute('stroke-linejoin', 'round');
+    svg.style.flex = 'none';
+    for (const d of paths) {
+      const p = document.createElementNS(ns, 'path');
+      p.setAttribute('d', d);
+      svg.append(p);
+    }
+    return svg;
+  }
+  const ICONS = {
+    copy: ['M9 9h11v11a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2V11', 'M15 5H5a2 2 0 0 0-2 2v10'],
+    paste: ['M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2', 'M9 2h6v4H9z'],
+  };

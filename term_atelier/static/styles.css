@@ -253,7 +253,8 @@ code, .mono { font-family: var(--mono); font-size: .9em; }
 .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
 
 label.field { display: flex; flex-direction: column; gap: 5px; font-size: 12px; color: var(--ink-2); }
-label.field > span.lbl { font-size: 11px; letter-spacing: .06em; color: var(--ink-3); }
+/* 表单小标签：等宽小字距，和页眉 eyebrow 一个血统 */
+label.field > span.lbl { font-family: var(--mono); font-size: 10.5px; letter-spacing: .14em; color: var(--ink-3); }
 .input, textarea.input, select.input {
   width: 100%; padding: 8px 10px; border: 1px solid var(--line-2); border-radius: var(--radius);
   background: var(--card); color: var(--ink); font-size: 14px;
@@ -272,12 +273,19 @@ textarea.input { resize: vertical; min-height: 96px; line-height: 1.65; }
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 8px;
   padding: 8px 16px; border-radius: var(--radius); border: 1px solid var(--line-2);
-  background: var(--paper-2); color: var(--ink); font-size: 13px; font-weight: 500;
-  transition: background .15s, border-color .15s, transform .05s;
+  background: linear-gradient(180deg, var(--card), var(--paper-2));
+  color: var(--ink); font-size: 13px; font-weight: 500;
+  transition: background .15s, border-color .15s, transform .12s, box-shadow .15s;
+  box-shadow: 0 1px 2px rgba(22, 32, 29, .07);
   white-space: nowrap;
 }
-.btn:hover { border-color: var(--teal); background: var(--teal-wash); }
-.btn:active { transform: translateY(1px); }
+.btn:hover {
+  border-color: var(--teal);
+  background: linear-gradient(180deg, var(--card), var(--teal-wash));
+  box-shadow: 0 3px 10px -4px color-mix(in srgb, var(--teal) 45%, transparent);
+  transform: translateY(-1px);
+}
+.btn:active { transform: translateY(1px); box-shadow: none; }
 .btn.primary {
   background: linear-gradient(180deg, color-mix(in srgb, var(--teal) 86%, var(--paper)), var(--teal));
   border-color: var(--teal); color: var(--on-accent);
@@ -290,7 +298,8 @@ textarea.input { resize: vertical; min-height: 96px; line-height: 1.65; }
 }
 .btn.seal { background: var(--seal); border-color: var(--seal); color: var(--on-accent); }
 .btn.seal:hover { background: #a83422; }
-.btn.ghost { background: transparent; }
+.btn.ghost { background: transparent; box-shadow: none; }
+.btn.ghost:hover { background: linear-gradient(180deg, var(--card), var(--teal-wash)); box-shadow: 0 2px 8px -4px color-mix(in srgb, var(--teal) 40%, transparent); }
 .btn.sm { padding: 4px 10px; font-size: 12px; }
 .btn:disabled { opacity: .5; cursor: not-allowed; }
 .icon-btn { border: 0; background: transparent; padding: 4px 6px; color: var(--ink-3); border-radius: 4px; }
@@ -447,9 +456,23 @@ details.prompt pre { margin: 0; padding: 0 14px 14px; font-family: var(--mono); 
 .modal.wide .modal-card { max-height: 94vh; }
 .modal.wide .modal-body { min-height: 62vh; }
 .modal::backdrop { background: color-mix(in srgb, var(--ink) 42%, transparent); backdrop-filter: blur(2px); }
-.modal-card { background: var(--paper-2); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 30px 80px -20px rgba(0,0,0,.45); display: flex; flex-direction: column; max-height: 88vh; }
-.modal-head { display: flex; align-items: center; justify-content: space-between; padding: 16px 20px; border-bottom: 1px solid var(--line); }
-.modal-head h2 { margin: 0; font-family: var(--serif); font-size: 19px; }
+.modal-card { position: relative; background: var(--paper-2); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 30px 80px -20px rgba(0,0,0,.45); display: flex; flex-direction: column; max-height: 88vh; overflow: hidden; }
+/* 弹窗顶饰条：与卡片顶条同一渐变语言 */
+.modal-card::before {
+  content: ""; position: absolute; top: 0; left: 0; right: 0; height: 3px; z-index: 1;
+  background: linear-gradient(90deg, var(--teal), var(--brass) 55%, var(--seal));
+}
+.modal-head { position: relative; display: flex; align-items: center; justify-content: space-between; padding: 16px 20px; border-bottom: 1px solid var(--line); }
+.modal-head::after {
+  content: ""; position: absolute; left: 20px; bottom: -1px; width: 110px; height: 2px;
+  background: linear-gradient(90deg, var(--teal), transparent);
+}
+.modal-head h2 { display: flex; align-items: center; gap: 10px; margin: 0; font-family: var(--serif); font-size: 19px; }
+/* 标题前朱金小竖条 */
+.modal-head h2::before {
+  content: ""; width: 4px; height: 17px; border-radius: 2px; flex: none;
+  background: linear-gradient(180deg, var(--seal), var(--brass));
+}
 .modal-body { padding: 18px 20px; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; }
 .modal-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 14px 20px; border-top: 1px solid var(--line); background: rgba(234, 229, 217, .3); border-radius: 0 0 8px 8px; }
 
@@ -552,7 +575,7 @@ textarea.agent-input::placeholder { font-size: 12.5px; line-height: 1.7; color: 
 .ta-aa:hover { border-color: var(--teal); color: var(--teal); }
 .ta-aa.active { border-color: var(--teal); background: var(--teal-wash); color: var(--teal-ink); }
 .agent-topline .ta-sep { width: 1px; height: 18px; background: var(--line-2); margin: 0 4px; flex: none; }
-.agent-topline .btn.sm { height: 26px; padding: 0 10px; font-size: 12px; }
+.agent-topline .btn.sm { height: 26px; padding: 0 10px; font-size: 12px; gap: 5px; }
 
 /* Aa 样式面板：字体（自动按语种分别设置 / 固定语种）、字号预设+自定义、颜色预设+自定义 */
 .ta-panel {
@@ -634,6 +657,11 @@ textarea.agent-input::placeholder { font-size: 12.5px; line-height: 1.7; color: 
   transform: translateX(100%); transition: transform .22s ease;
 }
 .drawer.open { transform: translateX(0); }
+/* 抽屉顶饰条 */
+.drawer::before {
+  content: ""; position: absolute; top: 0; left: 0; right: 0; height: 3px; z-index: 1;
+  background: linear-gradient(90deg, var(--teal), var(--brass) 55%, var(--seal));
+}
 .drawer-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 22px 26px 0; }
 .drawer-head h2 { margin: 2px 0 0; font-family: var(--serif); font-size: 24px; }
 .drawer-tabs { display: flex; flex-wrap: wrap; gap: 6px; padding: 14px 26px 0; border-bottom: 1px solid var(--line); }
