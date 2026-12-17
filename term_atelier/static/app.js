@@ -1119,6 +1119,58 @@
         toast('已粘贴原文');
       },
     }, icon(ICONS.paste), '粘贴');
+    // ---- 顶栏可折叠：语言对/模型设定好后折成一行摘要，不用一直看到 ----
+    const foldGroup = el('span', { class: 'ta-fold' },
+      el('span', { class: 'pane-lang' }, '源语言', sourceSelect),
+      el('span', { class: 'ta-arrow' }, '→'),
+      el('span', { class: 'pane-lang' }, '目标语言', targetSelect));
+    const foldRight = el('span', { class: 'ta-fold' },
+      el('label', { class: 'model-pick' },
+        el('span', { class: 'small muted' }, '模型'),
+        el('select', {
+          id: 'model-select',
+          onchange: async (e) => {
+            const id = e.target.value;
+            try {
+              if (id) await api(`/api/models/${encodeURIComponent(id)}/activate`, { method: 'POST' });
+              else await api('/api/models/deactivate', { method: 'POST' });
+              await refreshModels();
+              await refreshOverview();
+              renderView();
+              toast(`已切换到：${currentModelLabel()}`);
+            } catch (error) { toast(error.message, true); }
+          },
+        },
+          el('option', { value: '', selected: !state.activeModel }, '自动路由 / 探测'),
+          state.models.map((m) => el('option', { value: m.id, selected: m.id === state.activeModel },
+            `${m.name || m.model} · ${m.model}`))
+        )
+      ),
+      el('span', { class: 'tag neutral', id: 'current-model-tag', title: '当前使用的模型' }, currentModelLabel()),
+      el('span', { class: 'small muted', title: '当前工作范围（产品 · 版本 · 项目）' }, scopeLabel()));
+    const foldSum = el('span', { class: 'ta-fold-sum', title: '点击展开重新选择' });
+    foldSum.addEventListener('click', () => setFold(false));
+    const foldBtn = el('button', { class: 'ta-fold-btn' });
+    foldBtn.addEventListener('click', () => setFold(localStorage.getItem('ta.top_fold') !== '1'));
+    function foldSummary() {
+      const s = sourceSelect.options[sourceSelect.selectedIndex]?.text || state.translate.source;
+      const d = targetSelect.options[targetSelect.selectedIndex]?.text || state.translate.target;
+      foldSum.textContent = `${s} → ${d} · ${currentModelLabel()}`;
+    }
+    function applyFold() {
+      const folded = localStorage.getItem('ta.top_fold') === '1';
+      foldGroup.style.display = folded ? 'none' : 'inline-flex';
+      foldRight.style.display = folded ? 'none' : 'inline-flex';
+      foldSum.style.display = folded ? 'inline-flex' : 'none';
+      if (folded) foldSummary();
+      foldBtn.textContent = folded ? '▸' : '▾';
+      foldBtn.title = folded ? '展开语言对 / 模型选择' : '收起为一行摘要（设定好后不用一直看）';
+    }
+    function setFold(folded) {
+      localStorage.setItem('ta.top_fold', folded ? '1' : '0');
+      applyFold();
+    }
+    applyFold();
     const deepToggle = el('input', { type: 'checkbox', checked: t.deep !== false, onchange: (e) => { t.deep = e.target.checked; } });
     const polishStyleSelect = el('select', { class: 'input', style: 'height:28px;padding:3px 8px;font-size:12.5px;width:auto;max-width:150px',
       onchange: (e) => { t.polish_style = e.target.value; } },
@@ -1167,35 +1219,12 @@
         )
       ),
       el('div', { class: 'agent-topline' },
-        el('span', { class: 'pane-lang' }, '源语言', sourceSelect),
-        el('span', { class: 'ta-arrow' }, '→'),
-        el('span', { class: 'pane-lang' }, '目标语言', targetSelect),
+        foldGroup, foldSum,
         el('span', { class: 'ta-sep' }),
         aaBtn, copySrc, pasteSrc,
         el('span', { class: 'spacer' }),
-        el('label', { class: 'model-pick' },
-          el('span', { class: 'small muted' }, '模型'),
-          el('select', {
-            id: 'model-select',
-            onchange: async (e) => {
-              const id = e.target.value;
-              try {
-                if (id) await api(`/api/models/${encodeURIComponent(id)}/activate`, { method: 'POST' });
-                else await api('/api/models/deactivate', { method: 'POST' });
-                await refreshModels();
-                await refreshOverview();
-                renderView();
-                toast(`已切换到：${currentModelLabel()}`);
-              } catch (error) { toast(error.message, true); }
-            },
-          },
-            el('option', { value: '', selected: !state.activeModel }, '自动路由 / 探测'),
-            state.models.map((m) => el('option', { value: m.id, selected: m.id === state.activeModel },
-              `${m.name || m.model} · ${m.model}`))
-          )
-        ),
-        el('span', { class: 'tag neutral', id: 'current-model-tag', title: '当前使用的模型' }, currentModelLabel()),
-        el('span', { class: 'small muted', title: '当前工作范围（产品 · 版本 · 项目）' }, scopeLabel())
+        foldRight,
+        foldBtn,
       ),
       textArea,
       grip,
