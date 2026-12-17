@@ -1707,10 +1707,53 @@
         plugins: [...plugins], persona, guardBad, stepsTotal };
     }
 
-    function renderSummary() {
+    // 「为什么没用上」透明化：当前范围内可用资产 vs 本篇实际命中
+    // （术语/纠错只注入文中出现的词；插件按品牌/版本/语言对生效）
+    async function coverageNote(agg) {
+      const b = encodeURIComponent(state.brand), v = encodeURIComponent(state.version);
+      const pj = encodeURIComponent(state.project || '*');
+      const sl = t.source, tl = t.target;
+      const qs = (s, d) => `brand=${b}&version=${v}&project=${pj}&source_lang=${s}&target_lang=${d}&status=approved`;
+      let termsPair, termsRev, corrPair, corrRev, plug;
+      try {
+        [termsPair, termsRev, corrPair, corrRev, plug] = await Promise.all([
+          api(`/api/terms?${qs(sl, tl)}`), api(`/api/terms?${qs(tl, sl)}`),
+          api(`/api/corrections?${qs(sl, tl)}`), api(`/api/corrections?${qs(tl, sl)}`),
+          api('/api/plugins'),
+        ]);
+      } catch (_) { return null; }
+      const inScope = (p, s, d) => p.enabled
+        && (p.brands.includes('*') || p.brands.includes(state.brand))
+        && (p.versions.includes('*') || p.versions.includes(state.version))
+        && (p.source_langs.includes('*') || p.source_langs.includes(s))
+        && (p.target_langs.includes('*') || p.target_langs.includes(d));
+      const plugins = (plug && plug.plugins) || [];
+      const plugNow = plugins.filter((p) => inScope(p, sl, tl));
+      const plugRev = plugins.filter((p) => inScope(p, tl, sl));
+      const parts = [`当前语言对 ${langName(sl)}→${langName(tl)} 范围内：术语 ${termsPair.length} 条 · 纠错 ${corrPair.length} 条 · 生效插件 ${plugNow.length} 个`];
+      if (agg) {
+        parts.push(`本篇命中术语 ${agg.terms.length} 条、纠错 ${agg.corrections.length} 条（只注入文中出现的词，其余不注入以免干扰）`);
+      } else if (termsPair.length || corrPair.length || plugNow.length) {
+        parts.push('本篇文本未出现范围内术语与纠错词条，故未注入');
+        if (plugNow.length) parts.push('插件提示词与禁词仍生效');
+      } else {
+        const rev = termsRev.length + corrRev.length + plugRev.length;
+        parts.push(rev
+          ? `该语言对暂无知识资产；反向 ${langName(tl)}→${langName(sl)} 有术语 ${termsRev.length} 条、纠错 ${corrRev.length} 条、插件 ${plugRev.length} 个——术语与插件按语言对生效，换语言对即启用`
+          : '当前范围内暂无知识资产，可在术语表添加术语或在插件页启用匹配插件');
+      }
+      return el('p', { class: 'know-meta', style: 'margin-top:8px' }, parts.join('；'));
+    }
+    async function renderSummary() {
       const agg = aggregateKnowledge();
-      if (!agg) { summaryBox.replaceChildren(); summaryBox.hidden = true; return; }
+      const cov = await coverageNote(agg);
+      if (!agg && !cov) { summaryBox.replaceChildren(); summaryBox.hidden = true; return; }
       summaryBox.hidden = false;
+      if (!agg) {
+        summaryBox.replaceChildren(
+          el('p', { class: 'lbl', style: 'margin:0 0 6px' }, '本篇知识覆盖'), cov);
+        return;
+      }
       const bits = [];
       if (agg.persona) bits.push(`人设 ${agg.persona}`);
       if (agg.plugins.length) bits.push(`插件 ${agg.plugins.join(', ')}`);
@@ -1729,6 +1772,7 @@
           el('span', { class: 'know-label' }, `纠错/规则 ${agg.corrections.length} 条`),
           el('div', { class: 'hits' }, agg.corrections.slice(0, 20).map((x) => chip(x.source_span, x.accepted,
             [x.note || '', x.rejected && x.rejected.length ? `被否：${x.rejected.join(' / ')}` : ''].filter(Boolean).join(' · '))))) : null,
+        cov,
       ].filter(Boolean));
     }
 
