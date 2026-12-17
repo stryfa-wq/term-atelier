@@ -190,5 +190,34 @@ def test_agent_http_polling_flow(client: TestClient):
     assert "Voucher" in payload["result"]["translation"]
 
 
+def test_retrieve_step_carries_structured_knowledge(store, fake_backend):
+    """The retrieve step exposes exactly which terms/corrections/persona were injected."""
+    from term_atelier.models import TermEntry, Correction
+
+    store.add_term(TermEntry(
+        brand="b", version="v1", source_lang="zh", target_lang="en",
+        source_term="成本中心", target_term="Cost Center", status="approved",
+    ))
+    store.add_correction(Correction(
+        brand="b", version="v1", source_lang="zh", target_lang="en",
+        source_span="凭证", accepted="Voucher", status="approved",
+    ))
+    orch = Orchestrator(store, fake_backend, plugin_root=PROJECT_ROOT / "plugins")
+    orch.plugins.set_enabled([])
+    fake_backend.reply = "The Cost Center is disabled; check the Voucher."
+    runner = AgentRunner(orch)
+    run = runner.submit(AgentTranslateRequest(text="凭证提示成本中心未启用", brand="b", version="v1"))
+    done = _wait(runner, run.id)
+    assert done.status == "done"
+    step = next(s for s in done.steps if s.kind == "retrieve")
+    data = step.data
+    assert [t["source"] for t in data["terms"]] == ["成本中心"]
+    assert data["terms"][0]["target"] == "Cost Center"
+    assert data["term_total"] == 1
+    assert [c["source"] for c in data["corrections"]] == ["凭证"]
+    assert data["corrections"][0]["accepted"] == "Voucher"
+    assert data["scope"] == {"brand": "b", "version": "v1", "project": "*", "domain": ""}
+
+
 def test_agent_run_not_found(client: TestClient):
     assert client.get("/api/agent/runs/nope").status_code == 404

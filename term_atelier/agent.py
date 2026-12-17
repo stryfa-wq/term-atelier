@@ -78,11 +78,14 @@ class AgentRunner:
 
     def _step(
         self, run: AgentRun, kind: str, title: str, detail: str = "",
-        started: float | None = None,
+        started: float | None = None, data: dict | None = None,
     ) -> None:
         elapsed = int((time.monotonic() - started) * 1000) if started else 0
         run.steps.append(
-            AgentStep(kind=kind, title=title, detail=detail, elapsed_ms=elapsed, at=self._now())
+            AgentStep(
+                kind=kind, title=title, detail=detail, data=data or {},
+                elapsed_ms=elapsed, at=self._now(),
+            )
         )
         run.updated_at = self._now()
 
@@ -149,7 +152,53 @@ class AgentRunner:
             detail += " · 超出提示词预算已裁剪"
         if retrieval_info.get("error"):
             detail += f" · 语义检索异常（已回退词面）：{retrieval_info['error'][:80]}"
-        self._step(run, "retrieve", "检索本地记忆与插件", detail)
+        def _term_brief(term) -> dict:
+            return {
+                "source": term.source_term,
+                "target": term.target_term,
+                "domain": term.domain or "",
+                "origin": term.origin or "",
+                "aliases": list(term.aliases or []),
+            }
+
+        def _corr_brief(item) -> dict:
+            return {
+                "source": item.source_span,
+                "accepted": item.accepted,
+                "rejected": list(item.rejected or []),
+                "note": item.note or "",
+                "origin": item.origin or "",
+            }
+
+        knowledge = {
+            "lang": f"{request.source_lang}→{request.target_lang}",
+            "scope": {
+                "brand": request.brand, "version": request.version,
+                "project": request.project, "domain": request.domain or "",
+            },
+            "terms": [_term_brief(t) for t in terms[:24]],
+            "term_total": len(terms),
+            "corrections": [_corr_brief(c) for c in corrections[:12]],
+            "correction_total": len(corrections),
+            "semantic_terms": [
+                _term_brief(t) for t in (ctx.get("semantic_terms") or [])[:12]
+            ],
+            "persona": (
+                {"name": persona.name, "tone": getattr(persona, "tone", "")}
+                if persona else None
+            ),
+            "plugins": [{"id": p.id, "name": p.name} for p in plugins],
+            "history_examples": len(ctx.get("history_examples") or []),
+            "banned": [
+                {"word": b.word, "country": b.country}
+                for b in (ctx.get("banned") or [])[:12]
+            ],
+            "truncated": bool(
+                retrieval_info.get("truncated_terms")
+                or retrieval_info.get("trimmed_for_budget")
+            ),
+        }
+        self._step(run, "retrieve", "检索本地记忆与插件", detail, data=knowledge)
 
         # 2. plan
         term_preview = "、".join(f"{t.source_term}→{t.target_term}" for t in terms[:6])

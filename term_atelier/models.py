@@ -265,6 +265,10 @@ class AgentStep(BaseModel):
     kind: AgentStepKind
     title: str
     detail: str = ""
+    # Structured payload for a step (e.g. the retrieve step lists exactly which
+    # terms / corrections / persona / plugins were injected).  Persisted with
+    # the history entry so the "what knowledge was used" view can be replayed.
+    data: dict[str, Any] = Field(default_factory=dict)
     elapsed_ms: int = 0
     at: str = Field(default_factory=now_iso)
 

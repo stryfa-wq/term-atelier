@@ -1214,6 +1214,7 @@
     const t = state.translate;
     let chunks = [];
     let running = false;
+    const chunkStates = [];   // { status, translation, steps, result, error }
     const status = el('p', { class: 'small muted', style: 'margin:0' }, '上传或粘贴文档后开始；每段都走即时翻译同一套术语 / 纠错记忆 / 全局规则 / 人设。');
     const fileInput = el('input', {
       class: 'input', type: 'file',
@@ -1238,7 +1239,11 @@
     const paste = el('textarea', { class: 'input', rows: 10, style: 'font-size:13px;line-height:1.6', placeholder: '或直接粘贴全文（Markdown / 纯文本）…' });
     paste.addEventListener('input', refresh);
     const runBtn = el('button', { class: 'btn primary', disabled: true }, '开始翻译');
-    const progress = el('ul', { class: 'digest-feed' });
+    const bar = el('div', { class: 'doc-bar' }, el('span', { class: 'doc-bar-fill' }));
+    const barWrap = el('div', { class: 'doc-progress', hidden: true }, bar,
+      el('span', { class: 'doc-bar-text' }, ''));
+    const chunkList = el('div', { class: 'doc-chunks' });
+    const chunksCard = el('div', { class: 'card', hidden: true }, chunkList);
     const outText = el('div', { style: 'white-space:pre-wrap;line-height:1.7;font-size:14px' });
     const outWrap = el('div', { class: 'card', hidden: true },
       el('p', { class: 'small muted', style: 'margin:0 0 8px' }, '译文全文（按段序拼装）：'),
@@ -1250,20 +1255,124 @@
           const a = el('a', { href: URL.createObjectURL(blob), download: `${fileInput.dataset.name || 'translated'}.md` });
           a.click();
         } }, '下载 .md')));
+    const summaryBox = el('div', { class: 'doc-summary' });
+
+    function setBar(done, total) {
+      barWrap.hidden = false;
+      const pct = total ? Math.round((done / total) * 100) : 0;
+      bar.firstElementChild.style.width = `${pct}%`;
+      barWrap.lastElementChild.textContent = `${done}/${total} 段 · ${pct}%`;
+    }
+
+    function chunkCard(index, total, state) {
+      const st = state || {};
+      const head = el('div', { class: 'doc-chunk-head' },
+        el('span', { class: 'doc-chunk-idx' }, `第 ${index + 1}/${total} 段`),
+        el('span', { class: `doc-chunk-status ${st.status || 'queued'}` }, st.status === 'done' ? '完成'
+          : st.status === 'running' ? '翻译中…' : st.status === 'error' ? '失败' : '排队中'),
+        el('span', { class: 'spacer' }),
+        st.steps && st.steps.length
+          ? el('span', { class: 'small muted' }, `${st.steps.length} 步`)
+          : null);
+      const src = el('details', { class: 'doc-src' }, el('summary', {}, '原文'),
+        el('p', { class: 'doc-src-text' }, chunks[index] || ''));
+      const dst = el('div', { class: 'doc-dst' },
+        st.translation ? el('p', { class: 'doc-dst-text' }, st.translation)
+          : el('p', { class: 'small muted' }, st.error ? `失败：${st.error}` : '等待翻译…'));
+      const traj = st.steps && st.steps.length
+        ? el('details', { class: 'doc-traj' },
+          el('summary', {}, `思考过程（${st.steps.length} 步）——含引用的知识`),
+          (() => { const box = el('div', { class: 'trajectory' }); renderStepsInto(box, st.steps); return box; })())
+        : null;
+      const resultMeta = st.result ? el('div', { class: 'doc-meta' },
+        el('span', { class: `tag ${st.result.guard_status}` }, `守卫：${GUARD_LABEL[st.result.guard_status] || st.result.guard_status}`),
+        el('span', { class: 'tag neutral' }, `${st.result.backend === 'mock' ? '演示模式' : '模型'} · ${st.result.model || '—'}`),
+        (st.result.term_hits || []).length ? el('span', { class: 'tag neutral' }, `术语 ${st.result.term_hits.length}`) : null,
+        (st.result.memory_hits || []).length ? el('span', { class: 'tag neutral' }, `纠错/规则 ${st.result.memory_hits.length}`) : null,
+        ...(st.result.used_plugins || []).map((id) => el('span', { class: 'tag neutral' }, `插件：${id}`))
+      ) : null;
+      const copyBtn = st.translation ? el('button', {
+        class: 'btn sm ghost', onclick: () => copyText(st.translation, `已复制第 ${index + 1} 段译文`),
+      }, '复制本段') : null;
+      return el('article', { class: 'doc-chunk', 'data-index': String(index) },
+        head, src, dst,
+        el('div', { class: 'row', style: 'gap:8px;align-items:center;flex-wrap:wrap' }, resultMeta, copyBtn),
+        traj);
+    }
+
+    function renderChunks() {
+      chunkList.replaceChildren(...chunks.map((_, i) => chunkCard(i, chunks.length, chunkStates[i])));
+    }
+
+    function aggregateKnowledge() {
+      // 汇总全篇实际引用的知识（术语/纠错/规则/插件），给一个总览
+      const termMap = new Map();
+      const corrMap = new Map();
+      const plugins = new Set();
+      let persona = null;
+      let guardBad = 0;
+      let stepsTotal = 0;
+      for (const st of chunkStates) {
+        if (!st) continue;
+        stepsTotal += (st.steps || []).length;
+        const r = st.result;
+        if (!r) continue;
+        if (r.guard_status && r.guard_status !== 'clean') guardBad += 1;
+        if (r.persona && r.persona.name) persona = r.persona.name;
+        (r.used_plugins || []).forEach((id) => plugins.add(id));
+        (r.term_hits || []).forEach((x) => termMap.set(`${x.source_term}=>${x.target_term}`, x));
+        (r.memory_hits || []).forEach((x) => corrMap.set(`${x.source_span}=>${x.accepted}`, x));
+      }
+      if (!termMap.size && !corrMap.size && !plugins.size && !stepsTotal) return null;
+      return { terms: [...termMap.values()], corrections: [...corrMap.values()],
+        plugins: [...plugins], persona, guardBad, stepsTotal };
+    }
+
+    function renderSummary() {
+      const agg = aggregateKnowledge();
+      if (!agg) { summaryBox.replaceChildren(); summaryBox.hidden = true; return; }
+      summaryBox.hidden = false;
+      const bits = [];
+      if (agg.persona) bits.push(`人设 ${agg.persona}`);
+      if (agg.plugins.length) bits.push(`插件 ${agg.plugins.join(', ')}`);
+      if (agg.stepsTotal) bits.push(`共 ${agg.stepsTotal} 步思考`);
+      if (agg.guardBad) bits.push(`${agg.guardBad} 段被守卫改写`);
+      const chip = (source, target, title) => el('span', { class: 'hit', title: title || '' },
+        source, el('span', { class: 'arrow' }, '→'), el('span', { class: 'to' }, target));
+      summaryBox.replaceChildren(
+        el('p', { class: 'lbl', style: 'margin:0 0 6px' }, '本篇引用到的知识（汇总）'),
+        bits.length ? el('p', { class: 'know-meta' }, bits.join(' · ')) : null,
+        agg.terms.length ? el('div', { class: 'know-row' },
+          el('span', { class: 'know-label' }, `术语 ${agg.terms.length} 条`),
+          el('div', { class: 'hits' }, agg.terms.slice(0, 20).map((x) => chip(x.source_term, x.target_term,
+            [x.domain ? `域 ${x.domain}` : '', x.origin ? `来源 ${x.origin}` : ''].filter(Boolean).join(' · '))))) : null,
+        agg.corrections.length ? el('div', { class: 'know-row' },
+          el('span', { class: 'know-label' }, `纠错/规则 ${agg.corrections.length} 条`),
+          el('div', { class: 'hits' }, agg.corrections.slice(0, 20).map((x) => chip(x.source_span, x.accepted,
+            [x.note || '', x.rejected && x.rejected.length ? `被否：${x.rejected.join(' / ')}` : ''].filter(Boolean).join(' · '))))) : null,
+        el('p', { class: 'small muted', style: 'margin:6px 0 0' },
+          '展开任意一段的「思考过程」可看该段具体引用了哪些术语/纠错/规则；点段落可回看原文。'));
+    }
+
     function refresh() {
       if (running) return;
       chunks = splitDoc(paste.value);
+      chunkStates.length = 0;
+      chunksCard.hidden = !chunks.length;
+      renderChunks();
+      summaryBox.hidden = true;
       const n = paste.value.trim().length;
       status.textContent = n
         ? `已载入 ${n} 字符 → 切成 ${chunks.length} 段（每段都读术语/纠错/规则/人设）`
         : '上传或粘贴文档后开始。';
       runBtn.disabled = !n;
     }
-    async function translateChunk(text) {
+
+    async function translateChunk(index, onUpdate) {
       const started = await api('/api/agent/translate', {
         method: 'POST',
         body: {
-          text, source_lang: t.source, target_lang: t.target,
+          text: chunks[index], source_lang: t.source, target_lang: t.target,
           brand: state.brand, version: state.version, project: state.project,
           domain: (t.domain || '').trim() || null, persona_id: t.persona || null,
           polish: !!t.polish, polish_style: t.polish ? (t.polish_style || null) : null,
@@ -1273,41 +1382,60 @@
       for (;;) {
         await new Promise((r) => setTimeout(r, 400));
         const run = await api(`/api/agent/runs/${encodeURIComponent(started.run_id)}`);
-        if (run.status === 'done') return (run.result && run.result.translation) || '';
+        onUpdate(run.steps || []);
+        if (run.status === 'done') return run.result || { translation: '' };
         if (run.status === 'error' || run.status === 'failed') throw new Error(run.error || '该段翻译失败');
       }
     }
+
     runBtn.onclick = async () => {
       if (running || !chunks.length) return;
       running = true;
       runBtn.disabled = true;
-      progress.replaceChildren();
-      outWrap.hidden = false;
+      paste.readOnly = true;
+      chunkStates.length = 0;
+      chunks.forEach(() => chunkStates.push({ status: 'queued', steps: [] }));
+      chunksCard.hidden = false;
+      renderChunks();
+      summaryBox.hidden = true;
+      setBar(0, chunks.length);
       const out = [];
       let failed = 0;
-      const lis = chunks.map((c, i) => {
-        const li = el('li', {},
-          el('span', { class: 'digest-src' }, `第 ${i + 1}/${chunks.length} 段`),
-          el('span', { class: 'digest-meta' }, '排队中…'));
-        progress.append(li);
-        return li;
-      });
       for (let i = 0; i < chunks.length; i += 1) {
         runBtn.textContent = `翻译中 ${i + 1}/${chunks.length}…`;
-        lis[i].lastElementChild.textContent = '翻译中…';
+        chunkStates[i] = { status: 'running', steps: [] };
+        chunkList.replaceChildren(...chunks.map((_, k) => chunkCard(k, chunks.length, chunkStates[k])));
+        const card = chunkList.querySelector(`.doc-chunk[data-index="${i}"]`);
         try {
-          out.push(await translateChunk(chunks[i]));
-          lis[i].lastElementChild.textContent = '完成';
+          const result = await translateChunk(i, (steps) => {
+            chunkStates[i].steps = steps;
+            if (card) {
+              const old = card.querySelector('.doc-traj');
+              const traj = el('details', { class: 'doc-traj', open: true },
+                el('summary', {}, `思考过程（${steps.length} 步）——含引用的知识`),
+                (() => { const box = el('div', { class: 'trajectory' }); renderStepsInto(box, steps); return box; })());
+              if (old) old.replaceWith(traj); else card.append(traj);
+              const st = card.querySelector('.doc-chunk-status');
+              if (st) st.textContent = '翻译中…';
+            }
+          });
+          chunkStates[i] = { status: 'done', translation: (result && result.translation) || '', steps: chunkStates[i].steps, result };
+          out.push(chunkStates[i].translation);
         } catch (error) {
           failed += 1;
-          lis[i].lastElementChild.textContent = `失败：${error.message}`;
+          chunkStates[i] = { status: 'error', error: error.message, steps: chunkStates[i].steps };
           out.push(chunks[i]);
         }
+        chunkList.replaceChildren(...chunks.map((_, k) => chunkCard(k, chunks.length, chunkStates[k])));
+        outWrap.hidden = false;
         outWrap.dataset.text = out.join('\n\n');
         outText.textContent = outWrap.dataset.text;
+        setBar(i + 1, chunks.length);
       }
+      renderSummary();
       runBtn.textContent = '开始翻译';
       runBtn.disabled = false;
+      paste.readOnly = false;
       running = false;
       status.textContent = failed
         ? `完成：共 ${chunks.length} 段，其中 ${failed} 段失败（已保留原文，详见进度列表）；每段照常进「历史对话」。`
@@ -1330,7 +1458,9 @@
         el('p', { class: 'small muted', style: 'margin:0' }, `本次将按：${prefBits.join(' · ')}（要改去「01 即时翻译」的翻译偏好，这里跟着走）`),
         el('label', { class: 'field' }, el('span', { class: 'lbl' }, '文档全文'), paste),
         status,
-        el('details', { class: 'digest-archived' }, el('summary', {}, '翻译进度'), progress)),
+        barWrap),
+      chunksCard,
+      summaryBox,
       outWrap);
   }
 
@@ -1749,15 +1879,71 @@
     }
   }
 
+  // 引用知识面板：把「这一步到底注入了哪些知识」摊开给人看（术语/纠错/规则/语义/人设/插件/禁词）
+  function knowledgePanel(k) {
+    if (!k || typeof k !== 'object') return null;
+    const terms = k.terms || [];
+    const corrections = k.corrections || [];
+    const semantic = k.semantic_terms || [];
+    const banned = k.banned || [];
+    const bits = [];
+    if (k.scope) {
+      bits.push(`范围 ${k.scope.brand}/${k.scope.version}/${k.scope.project}${k.scope.domain ? ` · 域 ${k.scope.domain}` : ''}`);
+    }
+    if (k.persona && k.persona.name) bits.push(`人设 ${k.persona.name}`);
+    if (k.plugins && k.plugins.length) bits.push(`插件 ${k.plugins.map((p) => p.id).join(', ')}`);
+    if (k.history_examples) bits.push(`历史示例 ${k.history_examples} 条`);
+    if (k.banned && k.banned.length) bits.push(`地区禁词 ${k.banned.length} 条`);
+    if (k.truncated) bits.push('超出上限已裁剪');
+    const chip = (source, target, title) => el('span', { class: 'hit', title: title || '' },
+      source, el('span', { class: 'arrow' }, '→'), el('span', { class: 'to' }, target));
+    const termList = terms.slice(0, 16).map((t) => chip(t.source, t.target,
+      [t.domain ? `域 ${t.domain}` : '', t.origin ? `来源 ${t.origin}` : '',
+       t.aliases && t.aliases.length ? `别名 ${t.aliases.join(' / ')}` : ''].filter(Boolean).join(' · ')));
+    const corrList = corrections.slice(0, 10).map((c) => chip(c.source, c.accepted,
+      [c.rejected && c.rejected.length ? `被否：${c.rejected.join(' / ')}` : '',
+       c.note || '', c.origin ? `来源 ${c.origin}` : ''].filter(Boolean).join(' · ')));
+    const semList = semantic.slice(0, 10).map((t) => chip(t.source, t.target, '语义参考（不作为硬约束）'));
+    const rows = [];
+    if (bits.length) rows.push(el('p', { class: 'know-meta' }, bits.join(' · ')));
+    if (termList.length) {
+      rows.push(el('div', { class: 'know-row' },
+        el('span', { class: 'know-label' }, `术语 ${k.term_total ?? terms.length} 条`),
+        el('div', { class: 'hits' }, termList),
+        (k.term_total || terms.length) > termList.length
+          ? el('span', { class: 'small muted' }, `等共 ${k.term_total || terms.length} 条`) : null));
+    }
+    if (corrList.length) {
+      rows.push(el('div', { class: 'know-row' },
+        el('span', { class: 'know-label' }, `纠错/规则 ${k.correction_total ?? corrections.length} 条`),
+        el('div', { class: 'hits' }, corrList),
+        (k.correction_total || corrections.length) > corrList.length
+          ? el('span', { class: 'small muted' }, `等共 ${k.correction_total || corrections.length} 条`) : null));
+    }
+    if (semList.length) {
+      rows.push(el('div', { class: 'know-row' },
+        el('span', { class: 'know-label' }, '语义参考'), el('div', { class: 'hits' }, semList)));
+    }
+    if (!rows.length) {
+      rows.push(el('p', { class: 'know-meta' }, '本次没有命中任何术语或纠错记忆'));
+    }
+    return el('div', { class: 'know-panel' }, rows);
+  }
+
   function renderStepsInto(container, steps) {
     container.replaceChildren();
     for (const step of steps) {
       const meta = AGENT_STEP_META[step.kind] || AGENT_STEP_META.info;
+      const data = step.data && Object.keys(step.data).length ? step.data : null;
+      const knowledge = data && (step.kind === 'retrieve' || data.terms || data.corrections)
+        ? knowledgePanel(data) : null;
       container.append(el('div', { class: 'traj-step', 'data-kind': step.kind },
         el('span', { class: 'traj-icon' }, meta.icon),
         el('div', { class: 'traj-text' },
           el('div', { class: 'traj-title' }, meta.label, ' · ', step.title),
-          step.detail ? el('div', { class: 'traj-detail' }, step.detail) : null
+          step.detail ? el('div', { class: 'traj-detail' }, step.detail) : null,
+          knowledge ? el('details', { class: 'traj-know', open: step.kind === 'retrieve' },
+            el('summary', {}, '本次引用了哪些知识'), knowledge) : null
         ),
         el('span', { class: 'traj-time' }, step.elapsed_ms ? `${step.elapsed_ms}ms` : '')
       ));
@@ -1812,6 +1998,14 @@
       container.append(el('div', { class: 'hits', style: 'margin-top:10px' },
         terms.map((term) => el('span', { class: 'hit', title: term.domain || '' },
           term.source_term, el('span', { class: 'arrow' }, '→'), el('span', { class: 'to' }, term.target_term)))));
+    }
+    const corrections = (result.memory_hits || []).slice(0, 10);
+    if (corrections.length) {
+      container.append(el('div', { style: 'margin-top:10px' },
+        el('p', { class: 'lbl', style: 'margin:0 0 5px' }, `命中的纠错 / 全局规则（${corrections.length}）`),
+        el('div', { class: 'hits' }, corrections.map((item) => el('span', {
+          class: 'hit', title: [item.note || '', item.rejected && item.rejected.length ? `被否：${item.rejected.join(' / ')}` : ''].filter(Boolean).join(' · '),
+        }, item.source_span, el('span', { class: 'arrow' }, '→'), el('span', { class: 'to' }, item.accepted))))));
     }
     if ((result.guard_notes || []).length) {
       container.append(el('ul', { class: 'notes', style: 'margin-top:10px' },
