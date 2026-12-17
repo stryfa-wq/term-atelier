@@ -28,9 +28,15 @@
     activeModel: '',
     modelStatus: null,
     translate: {
-      source: 'zh', target: 'en', domain: '', persona: '',
-      text: '', result: null, busy: false, deep: true, run: null,
-      polish: false, polish_style: '', country: '',
+      // 默认值来自「设置 → 翻译默认」，没设置过就用出厂默认
+      source: localStorage.getItem('ta.pref_src') || 'zh',
+      target: localStorage.getItem('ta.pref_dst') || 'en',
+      domain: localStorage.getItem('ta.pref_domain') || '',
+      persona: localStorage.getItem('ta.pref_persona') || '',
+      country: localStorage.getItem('ta.pref_country') || '',
+      deep: localStorage.getItem('ta.pref_deep') !== '0',
+      polish: localStorage.getItem('ta.pref_polish') === '1',
+      text: '', result: null, busy: false, run: null, polish_style: '',
     },
     history: { q: '', editedOnly: false, limit: 50, items: [], total: 0 },
     learn: {
@@ -1156,7 +1162,7 @@
     const targetSelect = el('select', { onchange: (e) => { t.target = e.target.value; refreshModelTag(); updatePaneFonts(); } }, langOptions(t.target));
     autosizeSelect(sourceSelect);
     autosizeSelect(targetSelect);
-    const personaSelect = el('select', { class: 'input', onchange: (e) => { t.persona = e.target.value; } },
+    const personaSelect = el('select', { class: 'input pref-ctl', onchange: (e) => { t.persona = e.target.value; } },
       el('option', { value: '' }, '自动选择（按品牌/版本/语言对匹配）'),
       state.personas.map((persona) => el('option', {
         value: persona.id, selected: persona.id === t.persona,
@@ -1456,27 +1462,30 @@
       (pluginList.plugins || []).forEach((pl) => (pl.countries || []).forEach((c) => set.add(c)));
       countryOptions = Array.from(set).sort();
     } catch (_) { /* optional */ }
-    const countrySelect = el('select', { class: 'input', onchange: (e) => { t.country = e.target.value; } },
+    const countrySelect = el('select', { class: 'input pref-ctl', onchange: (e) => { t.country = e.target.value; } },
       el('option', { value: '', selected: !t.country }, '自动（不限定地区）'),
       countryOptions.map((c) => el('option', { value: c, selected: c === t.country }, c)));
 
-    // 偏好收进翻译窗口内部，主页只剩一个干净的翻译界面
-    const prefs = el('details', { class: 'prompt', style: 'margin-top:12px' },
-      el('summary', {}, '翻译偏好（人设 / 业务域 / 目标地区）——一般不用动，自动选择就能用'),
-      el('div', { class: 'row', style: 'margin-top:10px;align-items:flex-end' },
-        el('label', { class: 'field' }, el('span', { class: 'lbl' }, '人设'), personaSelect),
-        el('label', { class: 'field' }, el('span', { class: 'lbl' }, '业务域（可选）'),
-          el('input', { class: 'input', placeholder: '如 财务 / 供应链 / 平台', value: t.domain, list: 'domain-suggest',
+    // 偏好收进翻译窗口内部：控件与顶栏同规格（24px、渐变底、自适应宽），mono 标签
+    const prefs = el('details', { class: 'prefs', style: 'margin-top:12px' },
+      el('summary', {}, '翻译偏好',
+        el('span', { class: 'prefs-hint' }, '人设 / 业务域 / 目标地区（禁词检测）——一般不用动，自动选择就能用'),
+        el('span', { class: 'prefs-chev' }, '▾')),
+      el('div', { class: 'prefs-row' },
+        el('label', { class: 'pref-field' }, el('span', { class: 'lbl' }, '人设'), personaSelect),
+        el('label', { class: 'pref-field' }, el('span', { class: 'lbl' }, '业务域（可选）'),
+          el('input', { class: 'input pref-ctl', style: 'width:180px', placeholder: '如 财务 / 供应链 / 平台', value: t.domain, list: 'domain-suggest',
             oninput: (e) => { t.domain = e.target.value; refreshModelTag(); } }),
           el('datalist', { id: 'domain-suggest' },
-            ...domainSuggestions().map((d) => el('option', { value: d })))
-        ),
-        el('label', { class: 'field' }, el('span', { class: 'lbl' }, '目标地区（禁词检测）'), countrySelect)
+            ...domainSuggestions().map((d) => el('option', { value: d })))),
+        el('label', { class: 'pref-field' }, el('span', { class: 'lbl' }, '目标地区（禁词）'), countrySelect)
       )
     );
     windowCard.append(prefs);
 
     view.replaceChildren(windowCard);
+    autosizeSelect(personaSelect, 26);
+    autosizeSelect(countrySelect, 26);
     if (t.result) renderAgentResultInto(answer, t.result);
     if (t.run && t.run.steps && t.run.steps.length) renderStepsInto(trajectory, t.run.steps);
 
@@ -2322,8 +2331,16 @@
     else if (sf === 'general') items = items.filter((it) => it.project === '*');
     c.items = items;
     c.loaded = true;
+    // 提炼：按「语言对+源片段+认可译法」找重复组，一键并成一条（后端合并拒绝译法）
+    async function consolidate() {
+      const body = c.scopeFilter === 'all' ? {} : { brand: state.brand, version: state.version };
+      const res = await api('/api/corrections/consolidate', { method: 'POST', body });
+      toast(res.merged ? `已提炼合并 ${res.merged} 条重复纠错` : '没有发现重复条目');
+      renderView();
+    }
     activeActions().replaceChildren(
-      el('button', { class: 'btn primary', onclick: () => openCorrectionModal() }, '新增纠错')
+      el('button', { class: 'btn', title: '把源片段与译法都相同的重复纠错并成一条，拒绝译法合并', onclick: consolidate }, '合并重复'),
+      el('button', { class: 'btn primary', onclick: () => openCorrectionModal() }, '新增纠错'),
     );
     const filter = el('div', { class: 'row', style: 'align-items:flex-end' },
       el('label', { class: 'field' }, el('span', { class: 'lbl' }, '搜索'),
@@ -2365,7 +2382,31 @@
         )
       )))
     )) : emptyBlock('还没有纠错记忆', '点右上角“新增纠错”，或在翻译页对译文点“这译法不对…”。');
+    // 提炼摘要：一眼看清存了多少、都纠错了啥、有没有重复
+    const groups = new Map();
+    c.items.forEach((it) => {
+      const key = `${it.source_lang}→${it.target_lang}|${it.source_span}|${it.accepted}`;
+      groups.set(key, (groups.get(key) || 0) + 1);
+    });
+    const dupGroups = [...groups.values()].filter((n) => n > 1).length;
+    const approved = c.items.filter((it) => it.status === 'approved').length;
+    const pending = c.items.filter((it) => it.status === 'candidate').length;
+    const digest = el('section', { class: 'card corr-digest' },
+      el('div', { class: 'digest-stats' },
+        el('span', { class: 'digest-num' }, `共 ${c.items.length} 条`),
+        el('span', { class: 'tag approved' }, `启用 ${approved}`),
+        el('span', { class: 'tag candidate' }, `待确认 ${pending}`),
+        dupGroups
+          ? el('span', { class: 'tag candidate' }, `重复 ${dupGroups} 组`)
+          : el('span', { class: 'small muted' }, '无重复'),
+        el('span', { class: 'small muted', style: 'margin-left:auto' }, '下面是最近的纠错内容；重复条目可点右上「合并重复」提炼成一条')),
+      c.items.length ? el('ul', { class: 'digest-feed' }, c.items.slice(0, 6).map((it) => el('li', {},
+        el('span', { class: 'digest-src' }, `「${it.source_span}」`),
+        (it.rejected || []).length ? el('span', { class: 'digest-bad' }, `别译作 ${(it.rejected || []).join('、')}`) : null,
+        el('span', { class: 'digest-good' }, `→ 译作「${it.accepted}」`),
+        el('span', { class: 'digest-meta' }, `${it.source_lang}→${it.target_lang} · ${STATUS_LABEL[it.status] || it.status}${it.source_ref ? ` · ${it.source_ref}` : ''}`)))) : null);
     activeView().replaceChildren(
+      digest,
       el('section', { class: 'card' }, filter),
       el('section', { class: 'card card-flush' }, table),
     );
@@ -3502,7 +3543,59 @@
           el('span', { class: 'small muted', style: 'margin-left:auto' }, '删除只影响选择列表，不删已有数据'),
           saveProjectsBtn)));
 
+    // ---- 翻译默认：翻译页打开时的默认值，存本机（ta.pref_*）----
+    const pref = {
+      src: el('select', { class: 'input' }, langOptions(state.translate.source)),
+      dst: el('select', { class: 'input' }, langOptions(state.translate.target)),
+      domain: el('input', { class: 'input', value: state.translate.domain, placeholder: '留空 = 自动' }),
+      persona: el('select', { class: 'input' },
+        el('option', { value: '', selected: !state.translate.persona }, '自动选择'),
+        state.personas.map((p) => el('option', { value: p.id, selected: p.id === state.translate.persona }, p.name))),
+      country: el('select', { class: 'input' }, el('option', { value: '', selected: !state.translate.country }, '自动（不限定地区）')),
+      deep: el('input', { type: 'checkbox', checked: state.translate.deep !== false }),
+      polish: el('input', { type: 'checkbox', checked: !!state.translate.polish }),
+    };
+    try {
+      const pluginList = await api('/api/plugins');
+      const set = new Set();
+      (pluginList.plugins || []).forEach((pl) => (pl.countries || []).forEach((c) => set.add(c)));
+      [...set].forEach((c) => pref.country.append(el('option', { value: c, selected: c === state.translate.country }, c)));
+    } catch (_) { /* 插件列表拿不到就不给地区选项 */ }
+    const savePrefsBtn = el('button', { class: 'btn primary', onclick: () => {
+      localStorage.setItem('ta.pref_src', pref.src.value);
+      localStorage.setItem('ta.pref_dst', pref.dst.value);
+      localStorage.setItem('ta.pref_domain', pref.domain.value.trim());
+      localStorage.setItem('ta.pref_persona', pref.persona.value);
+      localStorage.setItem('ta.pref_country', pref.country.value);
+      localStorage.setItem('ta.pref_deep', pref.deep.checked ? '1' : '0');
+      localStorage.setItem('ta.pref_polish', pref.polish.checked ? '1' : '0');
+      Object.assign(state.translate, {
+        source: pref.src.value, target: pref.dst.value, domain: pref.domain.value.trim(),
+        persona: pref.persona.value, country: pref.country.value,
+        deep: pref.deep.checked, polish: pref.polish.checked,
+      });
+      toast('已保存翻译默认，下次打开翻译页生效');
+    } }, '保存默认偏好');
+    const prefsCard = el('section', { class: 'card' },
+      el('div', { class: 'card-head' }, el('div', {},
+        el('h2', { class: 'card-title' }, '翻译默认'),
+        el('p', { class: 'card-sub' }, '翻译页打开时的默认值：语言对、业务域、人设、目标地区（禁词检测）、深度思考、先润色原文。存在本机；翻译页里可临时改，不影响这里。'))),
+      el('div', { class: 'stack' },
+        el('div', { class: 'row' },
+          el('label', { class: 'field', style: 'flex:1 1 160px' }, el('span', { class: 'lbl' }, '默认源语言'), pref.src),
+          el('label', { class: 'field', style: 'flex:1 1 160px' }, el('span', { class: 'lbl' }, '默认目标语言'), pref.dst)),
+        el('div', { class: 'row' },
+          el('label', { class: 'field', style: 'flex:1 1 200px' }, el('span', { class: 'lbl' }, '默认业务域'), pref.domain),
+          el('label', { class: 'field', style: 'flex:1 1 200px' }, el('span', { class: 'lbl' }, '默认人设'), pref.persona),
+          el('label', { class: 'field', style: 'flex:1 1 160px' }, el('span', { class: 'lbl' }, '默认目标地区'), pref.country)),
+        el('div', { class: 'row row-tight', style: 'align-items:center' },
+          el('label', { class: 'inline-toggle' }, pref.deep, '深度思考（多步智能体）'),
+          el('label', { class: 'inline-toggle' }, pref.polish, '先润色原文'),
+          el('span', { class: 'small muted', style: 'margin-left:auto' }, ''),
+          savePrefsBtn)));
+
     activeView().replaceChildren(
+      prefsCard,
       modelsCard,
       taskCard,
       knowledgeCard,

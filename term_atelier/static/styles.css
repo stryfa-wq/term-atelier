@@ -175,6 +175,31 @@ body.mini-mode .app, body.mini-mode #zen-hint { display: none; }
 .mini-answer { flex: 1; min-height: 0; overflow-y: auto;
   border: 1px solid var(--line); border-radius: 6px; background: var(--card);
   padding: 10px 12px; font-size: 14px; line-height: 1.7; white-space: pre-wrap; word-break: break-word; }
+/* 翻译偏好折叠区：mono 摘要行 + 与顶栏同规格的 24px 控件 */
+details.prefs { border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); }
+details.prefs > summary { display: flex; align-items: center; gap: 10px; cursor: pointer;
+  padding: 9px 12px; font-family: var(--mono); font-size: 11px; letter-spacing: .12em;
+  color: var(--ink-2); list-style: none; }
+details.prefs > summary::-webkit-details-marker { display: none; }
+.prefs-hint { font-family: var(--sans); font-size: 11px; letter-spacing: 0; color: var(--ink-3); flex: 1; }
+.prefs-chev { color: var(--ink-3); font-size: 11px; transition: transform .15s; }
+details.prefs[open] > summary .prefs-chev { transform: rotate(180deg); }
+details.prefs[open] > summary { border-bottom: 1px dashed var(--line); }
+.prefs-row { display: flex; gap: 14px; flex-wrap: wrap; align-items: flex-end; padding: 12px; }
+.pref-field { display: flex; flex-direction: column; gap: 5px; }
+.pref-field .lbl { font-family: var(--mono); font-size: 10px; letter-spacing: .14em; color: var(--ink-3); }
+.pref-ctl { height: 24px; padding: 0 8px; font-size: 12px; font-weight: 400; border-radius: 6px;
+  background: linear-gradient(180deg, var(--card), var(--paper-2)); }
+/* 纠错记忆提炼摘要：统计行 + 最近纠错流水 */
+.corr-digest .digest-stats { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.digest-num { font-family: var(--mono); font-size: 12px; color: var(--ink-2); letter-spacing: .06em; }
+.digest-feed { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 7px; }
+.digest-feed li { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; font-size: 13px; }
+.digest-src { font-weight: 600; color: var(--ink); }
+.digest-bad { color: var(--seal); text-decoration: line-through;
+  text-decoration-color: color-mix(in srgb, var(--seal) 45%, transparent); }
+.digest-good { color: var(--teal); }
+.digest-meta { font-family: var(--mono); font-size: 10.5px; letter-spacing: .06em; color: var(--ink-3); }
 .wordmark { display: flex; flex-direction: column; gap: 2px; padding: 0 4px; }
 .wordmark-cn {
   display: flex; align-items: center; gap: 10px;

@@ -53,6 +53,20 @@ def test_corrections_require_approved_and_match_source_span(store: Store, sample
     assert store.retrieve_corrections("b", "v1", "zh", "en", "保存发票") == []
 
 
+def test_consolidate_corrections_merges_duplicates(store: Store, sample_correction):
+    base = sample_correction.model_copy(update={"brand": "b", "version": "v1"})
+    store.add_correction(base.model_copy(update={"rejected": ["Certificate"]}))
+    store.add_correction(base.model_copy(update={"rejected": ["Cert"]}))
+    store.add_correction(base.model_copy(update={"accepted": "Receipt", "rejected": ["Ticket"]}))
+    merged = store.consolidate_corrections("b", "v1")
+    assert merged == 1
+    items = store.list_corrections("b", "v1")
+    assert len(items) == 2
+    keeper = next(i for i in items if i.accepted == "Voucher")
+    assert set(keeper.rejected) == {"Certificate", "Cert"}
+    assert keeper.note and "合并" in keeper.note
+
+
 def test_domain_filter_accepts_neutral_entries_and_excludes_other_domains(store: Store):
     base = dict(
         brand="b", version="v1", source_lang="zh", target_lang="en",

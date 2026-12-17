@@ -262,6 +262,15 @@ def create_app(data_dir: Path | None = None, plugin_root: Path | None = None) ->
         state.orchestrator.knowledge.remove(correction_id)
         return {"ok": True}
 
+    @app.post("/api/corrections/consolidate")
+    def consolidate_corrections(payload: dict[str, Any]) -> dict[str, Any]:
+        merged = state.store.consolidate_corrections(
+            payload.get("brand") or None,
+            payload.get("version") or None,
+            payload.get("project") or None,
+        )
+        return {"merged": merged}
+
     # ---------------------------------------------------------- personas
     @app.get("/api/personas")
     def list_personas() -> list[dict[str, Any]]:

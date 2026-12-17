@@ -569,6 +569,41 @@ class Store:
             )
         return cursor.rowcount > 0
 
+    def consolidate_corrections(
+        self,
+        brand: str | None = None,
+        version: str | None = None,
+        project: str | None = None,
+    ) -> int:
+        """Merge duplicate corrections with identical key points: union of rejected
+        translations, prefer keeping the approved one, delete the rest; return the
+        number of merged entries."""
+        items = self.list_corrections(brand, version, project=project)
+        groups: dict[tuple, list[Correction]] = {}
+        for item in items:
+            key = (item.brand, item.version, item.project, item.source_lang,
+                   item.target_lang, normalize(item.source_span), normalize(item.accepted))
+            groups.setdefault(key, []).append(item)
+        merged = 0
+        for group in groups.values():
+            if len(group) < 2:
+                continue
+            group.sort(key=lambda it: (it.status != "approved", it.created_at or it.updated_at))
+            keeper, dups = group[0], group[1:]
+            rejected = list(keeper.rejected)
+            for dup in dups:
+                for alias in dup.rejected:
+                    if alias not in rejected:
+                        rejected.append(alias)
+                self.delete_correction(dup.id)
+                merged += 1
+            self.update_correction(
+                keeper.id,
+                rejected=rejected,
+                note=keeper.note or f"已合并 {len(dups)} 条重复纠错",
+            )
+        return merged
+
     # --------------------------------------------------------------- personas
     @staticmethod
     def _persona(row: sqlite3.Row) -> Persona:
