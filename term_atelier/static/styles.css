@@ -192,6 +192,8 @@ details.prefs[open] > summary { border-bottom: 1px dashed var(--line); }
 .corr-digest .digest-stats { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .digest-num { font-family: var(--mono); font-size: 12px; color: var(--ink-2); letter-spacing: .06em; }
 .digest-feed { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 7px; }
+/* 数据会越来越多：各区独立滚动，不撑爆页面 */
+.digest-feed { max-height: 300px; overflow-y: auto; padding-right: 6px; }
 .digest-feed li { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; font-size: 13px; }
 .digest-src { font-weight: 600; color: var(--ink); }
 .digest-bad { color: var(--seal); text-decoration: line-through;
@@ -421,7 +423,9 @@ select.pref-ctl:focus, input.pref-ctl:focus { border-color: var(--teal); outline
 .empty { padding: 36px 20px; text-align: center; color: var(--ink-3); }
 .empty strong { display: block; font-family: var(--serif); color: var(--ink-2); font-size: 16px; margin-bottom: 4px; }
 
-.table-wrap { overflow-x: auto; }
+.table-wrap { overflow: auto; max-height: 72vh; }
+/* 长列表表头常驻，滚到哪都知道列是什么 */
+table.data thead th { position: sticky; top: 0; z-index: 3; }
 table.data { width: 100%; border-collapse: collapse; font-size: 13px; }
 table.data th {
   --thacc: var(--acc1);
@@ -435,6 +439,15 @@ table.data th:nth-child(6n+3) { --thacc: var(--acc3); }
 table.data th:nth-child(6n+4) { --thacc: var(--acc4); }
 table.data th:nth-child(6n+5) { --thacc: var(--acc5); }
 table.data th:nth-child(6n+6) { --thacc: var(--acc6); }
+/* 主题化细滚动条：跟纸色/teal 走，不出现系统灰粗条 */
+* { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--ink) 22%, transparent) transparent; }
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--ink) 18%, transparent);
+  border-radius: 6px; border: 2px solid transparent; background-clip: content-box;
+}
+::-webkit-scrollbar-thumb:hover { background-color: color-mix(in srgb, var(--teal) 50%, var(--ink) 10%); }
 table.data th._unused {
 }
 table.data td { padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }

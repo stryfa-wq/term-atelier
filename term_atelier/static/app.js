@@ -2584,7 +2584,7 @@
             el('select', { class: 'input pref-ctl', onchange: (e) => { purgeDays = Number(e.target.value); } },
               [7, 30, 90, 180].map((d) => el('option', { value: String(d), selected: d === 30 }, `早于 ${d} 天`)))),
           el('button', { class: 'btn sm', onclick: purgeArchived }, '批量删除更早归档')) : null,
-        archivedRaws.length ? el('ul', { class: 'digest-feed' }, archivedRaws.slice(0, 30).map((it) => el('li', {},
+        archivedRaws.length ? el('ul', { class: 'digest-feed' }, archivedRaws.slice(0, 200).map((it) => el('li', {},
           el('span', { class: 'digest-src' }, `「${(it.source_span || '').slice(0, 48)}」`),
           el('span', { class: 'digest-good' }, `→ ${(it.accepted || '').slice(0, 64)}`),
           el('span', { class: 'digest-meta' }, `${(it.updated_at || it.created_at || '').slice(0, 10)} · ${(it.note || '').slice(0, 40)}`),
