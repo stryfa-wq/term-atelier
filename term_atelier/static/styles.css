@@ -351,23 +351,31 @@ table.data tr:hover td { background: rgba(31, 92, 85, .035); }
 .compose-pane { display: flex; flex-direction: column; min-height: 320px; }
 .compose-pane + .compose-pane { border-left: 1px solid var(--line); }
 .pane-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 16px; border-bottom: 1px solid var(--line); background: rgba(234, 229, 217, .35); }
-/* 语言胶囊：等宽小标 + 衬线语言名，渐变胶囊底 */
+/* 顶栏控件统一规格：语言对 / 模型 / Aa / 复制粘贴 —— 同高 24px、同圆角、
+   同渐变底、同悬浮反馈（描边转主题主色 + 上浮 + 主色投影），全部主题变量派生 */
+.pane-lang, .model-pick, .ta-aa, .agent-topline .btn.sm {
+  height: 24px; border-radius: 6px; border: 1px solid var(--line-2);
+  background: linear-gradient(180deg, var(--card), var(--paper-2));
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--ink) 7%, transparent);
+  transition: border-color .15s, background .15s, box-shadow .15s, color .15s, transform .12s;
+}
+.pane-lang:hover, .model-pick:hover, .ta-aa:hover, .agent-topline .btn.sm:hover {
+  border-color: color-mix(in srgb, var(--teal) 55%, var(--line-2));
+  background: linear-gradient(180deg, var(--card), var(--teal-wash));
+  box-shadow: 0 2px 8px -3px color-mix(in srgb, var(--teal) 40%, transparent);
+  transform: translateY(-1px);
+}
 .pane-lang {
   display: inline-flex; align-items: center; gap: 7px; white-space: nowrap;
-  padding: 3px 8px 3px 11px; border: 1px solid var(--line-2); border-radius: 999px;
-  background: linear-gradient(180deg, var(--card), var(--paper-2));
-  box-shadow: 0 1px 2px rgba(22, 32, 29, .05);
+  padding: 0 8px 0 10px;
   font-family: var(--mono); font-size: 10px; letter-spacing: .12em; color: var(--ink-3);
-  transition: border-color .15s;
 }
-.pane-lang:hover { border-color: color-mix(in srgb, var(--teal) 45%, var(--line-2)); }
 .pane-lang select {
-  border: 0; background: transparent; padding: 2px 2px; outline: none; cursor: pointer;
-  font-family: var(--serif); font-size: 14px; font-weight: 600; color: var(--ink);
-  max-width: 240px; transition: color .15s;
+  border: 0; background: transparent; padding: 0 2px; outline: none; cursor: pointer;
+  font-size: 12.5px; font-weight: 600; color: var(--ink); max-width: 240px;
 }
-.pane-lang select:hover { color: var(--teal); }
-.agent-topline .ta-arrow { color: var(--brass); font-size: 14px; font-weight: 700; }
+.pane-lang select:hover, .model-pick select:hover { color: var(--teal); }
+.agent-topline .ta-arrow { color: var(--ink-3); font-size: 13px; }
 .pane-body { flex: 1; display: flex; }
 .pane-body textarea {
   flex: 1; border: 0; resize: none; padding: 18px; background: transparent;
@@ -584,23 +592,13 @@ textarea.agent-input::placeholder { font-size: 12.5px; line-height: 1.7; color: 
 .answer-head { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
 .answer-text { font-family: var(--font-dst, var(--serif)); font-size: var(--answer-fs, 17px); line-height: 1.85; color: var(--answer-color, var(--ink)); white-space: pre-wrap; word-break: break-word; }
 
-/* Aa 样式按钮与复制/粘贴：挤在语言对同一栏（agent-topline），样式设置收进 Aa 面板 */
-.ta-aa {
-  font-family: var(--serif); font-weight: 700; font-size: 15px; line-height: 1;
-  width: 30px; height: 26px; border: 1px solid var(--line-brass); border-radius: 6px;
-  background: linear-gradient(180deg, var(--card), var(--brass-wash));
-  color: var(--brass-ink); padding: 0;
-  box-shadow: 0 1px 2px rgba(22, 32, 29, .06);
-  transition: border-color .15s, color .15s, box-shadow .15s, transform .12s;
-}
-.ta-aa:hover {
-  border-color: var(--brass); color: var(--brass);
-  box-shadow: 0 3px 10px -4px color-mix(in srgb, var(--brass) 55%, transparent);
-  transform: translateY(-1px);
-}
-.ta-aa.active { border-color: var(--teal); background: var(--teal-wash); color: var(--teal-ink); }
-.agent-topline .ta-sep { width: 1px; height: 18px; background: var(--line-2); margin: 0 4px; flex: none; }
-.agent-topline .btn.sm { height: 26px; padding: 0 10px; font-size: 12px; gap: 5px; }
+/* Aa 与复制/粘贴：走上面的统一规格，只有内容不同；样式设置收进 Aa 面板 */
+.ta-aa { width: 30px; padding: 0; line-height: 1; font-family: var(--serif); font-weight: 700; font-size: 14px; color: var(--ink-2); }
+.ta-aa:hover { color: var(--teal); }
+.ta-aa.active { border-color: var(--teal); background: var(--teal-wash); color: var(--teal-ink); transform: none; }
+.agent-topline .ta-sep { width: 1px; height: 16px; background: var(--line-2); margin: 0 4px; flex: none; }
+.agent-topline .btn.sm { padding: 0 10px; font-size: 12px; gap: 5px; color: var(--ink-2); }
+.agent-topline .btn.sm:hover { color: var(--teal); }
 
 /* Aa 样式面板：字体（自动按语种分别设置 / 固定语种）、字号预设+自定义、颜色预设+自定义 */
 .ta-panel {
@@ -660,18 +658,11 @@ textarea.agent-input::placeholder { font-size: 12.5px; line-height: 1.7; color: 
 
 .plugin-foot { display: flex; gap: 6px; margin-top: auto; padding-top: 10px; }
 
-/* 模型胶囊：与语言胶囊同款 */
-.model-pick {
-  display: inline-flex; align-items: center; gap: 6px;
-  padding: 3px 8px 3px 11px; border: 1px solid var(--line-2); border-radius: 999px;
-  background: linear-gradient(180deg, var(--card), var(--paper-2));
-  box-shadow: 0 1px 2px rgba(22, 32, 29, .05);
-  transition: border-color .15s;
-}
-.model-pick:hover { border-color: color-mix(in srgb, var(--brass) 50%, var(--line-2)); }
+/* 模型控件：走顶栏统一规格 */
+.model-pick { display: inline-flex; align-items: center; gap: 6px; padding: 0 8px 0 10px; }
 .model-pick .small { font-family: var(--mono); font-size: 10px; letter-spacing: .12em; }
 .model-pick select {
-  border: 0; background: transparent; padding: 2px 4px; outline: none; cursor: pointer;
+  border: 0; background: transparent; padding: 0 4px; outline: none; cursor: pointer;
   font-size: 12.5px; font-weight: 500; color: var(--ink); max-width: 220px;
 }
 @media (max-width: 640px) { .model-pick select { max-width: 150px; } }
