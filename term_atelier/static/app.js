@@ -204,6 +204,24 @@
   }
   $('#modal-close').addEventListener('click', () => $('#modal').close());
 
+  // 侧栏可折叠：折成 56px 图标条（印章/01 02/后端状态），状态存本机刷新保持。
+  const railToggle = $('#rail-toggle');
+  function applyRailFold() {
+    const folded = localStorage.getItem('ta.rail_fold') === '1';
+    document.body.classList.toggle('rail-folded', folded);
+    if (railToggle) {
+      railToggle.textContent = folded ? '▸' : '◂';
+      railToggle.title = folded ? '展开侧栏' : '收起侧栏';
+    }
+  }
+  if (railToggle) {
+    railToggle.addEventListener('click', () => {
+      localStorage.setItem('ta.rail_fold', document.body.classList.contains('rail-folded') ? '0' : '1');
+      applyRailFold();
+    });
+  }
+  applyRailFold();
+
   // ---------------------------------------------------------------- themes
   // 主题档位与配色移植自 astock-platform（浅色/深色/高端/国色 + 自定义），
   // 只改 CSS 变量，不动任何功能；选择存本机 localStorage。
