@@ -543,17 +543,31 @@ textarea.agent-input::placeholder { font-size: 12.5px; line-height: 1.7; color: 
 .answer-head { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
 .answer-text { font-family: var(--font-dst, var(--serif)); font-size: var(--answer-fs, 17px); line-height: 1.85; color: var(--answer-color, var(--ink)); white-space: pre-wrap; word-break: break-word; }
 
-/* 原文框上方工具条：字体 / 字号 / 颜色 / 格式刷 / 复制 */
+/* 原文框上方工具条：Aa 字体 / 字号 | 颜色圆点 | 格式刷 复制 */
 .ta-tools {
-  display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 14px;
-  border-bottom: 1px solid var(--line);
-  background: color-mix(in srgb, var(--paper-3) 35%, var(--card));
+  display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+  padding: 6px 14px; border-bottom: 1px solid var(--line); background: transparent;
 }
 .ta-tools .spacer { flex: 1; }
-.ta-tool-lbl { font-size: 11px; color: var(--ink-3); letter-spacing: .08em; }
-.ta-tool-sel { width: auto; height: 26px; padding: 2px 6px; font-size: 12px; }
-.ta-swatch { width: 18px; height: 18px; border-radius: 4px; border: 1px solid var(--line-2); padding: 0; flex: none; }
-.ta-swatch.active { outline: 2px solid var(--teal); outline-offset: 1px; }
+.ta-tool-lbl {
+  font-family: var(--serif); font-size: 13px; font-weight: 700; color: var(--ink-3);
+  margin-right: 2px; user-select: none;
+}
+/* select.input 的 width:100% 优先级更高，这里必须用 select.ta-tool-sel 压过它 */
+.ta-tools select.ta-tool-sel {
+  width: auto; height: 24px; padding: 1px 4px; font-size: 12px;
+  border-color: var(--line); background: var(--card); border-radius: 5px;
+}
+.ta-tools select.ta-tool-font { width: 96px; }
+.ta-tools select.ta-tool-size { width: 60px; }
+.ta-sep { width: 1px; height: 16px; background: var(--line-2); margin: 0 5px; flex: none; }
+.ta-swatch {
+  width: 15px; height: 15px; border-radius: 50%; padding: 0; flex: none;
+  border: 1px solid rgba(128, 128, 128, .35); transition: transform .1s;
+}
+.ta-swatch:hover { transform: scale(1.15); }
+.ta-swatch.active { outline: 2px solid var(--teal); outline-offset: 2px; }
+.ta-tools .btn.sm { height: 24px; padding: 0 10px; font-size: 12px; }
 /* 原文 / 译文展示块与润色稿：分别跟随原文区 / 译文区字体 */
 .src-text { font-family: var(--font-src, var(--sans)); }
 .dst-text { font-family: var(--font-dst, var(--serif)); }

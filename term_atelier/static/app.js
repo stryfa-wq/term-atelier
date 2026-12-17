@@ -1007,15 +1007,15 @@
     });
     grip.addEventListener('dblclick', () => { textArea.style.height = ''; localStorage.removeItem(LS_H); });
     // ---- 框上方工具条：字体 / 字号 / 颜色 / 格式刷 / 复制 ----
-    const SCRIPT_LABELS = { auto: '自动（跟随语言）', en: '拉丁', zh: '中文', ja: '日文', ko: '韩文', th: '泰文', ar: '阿拉伯', ru: '西里尔' };
+    const SCRIPT_LABELS = { auto: '自动跟随', en: '拉丁', zh: '中文', ja: '日文', ko: '韩文', th: '泰文', ar: '阿拉伯', ru: '西里尔' };
     const toolFont = el('select', {
-      class: 'input ta-tool-sel', id: 'ta-tool-font', title: '原文区字体（与设置页「原文区字体」同步）',
+      class: 'input ta-tool-sel ta-tool-font', id: 'ta-tool-font', title: '原文区字体（与设置页「原文区字体」同步）',
       onchange: (e) => applyFonts({ ...fontPrefs(), src: e.target.value }),
     }, Object.entries(SCRIPT_LABELS).map(([v, l]) => el('option', {
       value: v, selected: fontPrefs().src === v,
     }, l)));
     const toolSize = el('select', {
-      class: 'input ta-tool-sel', title: '原文字号',
+      class: 'input ta-tool-sel ta-tool-size', title: '原文字号',
       onchange: (e) => { localStorage.setItem('ta.agent_fs', e.target.value); applyFonts(); },
     }, [14, 15, 16, 17, 18, 20, 24].map((px) => el('option', {
       value: px, selected: String(px) === (localStorage.getItem('ta.agent_fs') || '16'),
@@ -1053,8 +1053,12 @@
       },
     }, '复制');
     const taTools = el('div', { class: 'ta-tools' },
-      el('span', { class: 'ta-tool-lbl' }, '字体'), toolFont, toolSize, ...swatches,
-      el('span', { class: 'spacer' }), painter, copySrc);
+      el('span', { class: 'ta-tool-lbl', title: '字体' }, 'Aa'), toolFont, toolSize,
+      el('span', { class: 'ta-sep' }),
+      ...swatches,
+      el('span', { class: 'spacer' }),
+      el('span', { class: 'ta-sep' }),
+      painter, copySrc);
     const deepToggle = el('input', { type: 'checkbox', checked: t.deep !== false, onchange: (e) => { t.deep = e.target.checked; } });
     const polishStyleSelect = el('select', { class: 'input', style: 'height:28px;padding:3px 8px;font-size:12.5px;width:auto;max-width:150px',
       onchange: (e) => { t.polish_style = e.target.value; } },
