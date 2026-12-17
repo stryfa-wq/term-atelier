@@ -201,10 +201,10 @@ code, .mono { font-family: var(--mono); font-size: .9em; }
 .rail-note { margin: 0; font-size: 11px; color: var(--ink-3); line-height: 1.5; }
 .rail-note code { color: var(--ink-2); }
 
-.stage { padding: 34px 44px 64px; min-width: 0; }
+.stage { padding: 20px 44px 64px; min-width: 0; }
 .page-head {
-  display: flex; align-items: flex-end; justify-content: space-between; gap: 24px;
-  margin-bottom: 26px; padding-bottom: 18px;
+  display: flex; align-items: flex-end; justify-content: space-between; gap: 28px;
+  margin-bottom: 16px; padding-bottom: 10px;
   border-bottom: 1px solid var(--line); position: relative;
 }
 /* 标题下渐变饰线 */
@@ -212,9 +212,11 @@ code, .mono { font-family: var(--mono); font-size: .9em; }
   content: ""; position: absolute; left: 0; bottom: -1px; width: 140px; height: 2px;
   background: linear-gradient(90deg, var(--teal), transparent);
 }
-.eyebrow { margin: 0 0 4px; font-family: var(--mono); font-size: 10px; letter-spacing: .22em; color: var(--teal); }
-.page-head h1 { margin: 0; font-family: var(--serif); font-weight: 700; font-size: 32px; letter-spacing: .02em; line-height: 1.2; }
-.page-sub { margin: 6px 0 0; color: var(--ink-3); font-size: 13px; max-width: 60ch; }
+.eyebrow { margin: 0 0 2px; font-family: var(--mono); font-size: 10px; letter-spacing: .22em; color: var(--teal); }
+.page-head h1 { margin: 0; font-family: var(--serif); font-weight: 700; font-size: 24px; letter-spacing: .02em; line-height: 1.2; }
+/* 说明文字挪到右侧、缩小字号，给正文让出更多竖向空间 */
+.page-head-r { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; min-width: 0; flex: 1; }
+.page-sub { margin: 0; color: var(--ink-3); font-size: 12px; max-width: 64ch; text-align: right; line-height: 1.55; }
 .page-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
 
 .view { display: flex; flex-direction: column; gap: 22px; }
@@ -496,13 +498,24 @@ details.prompt pre { margin: 0; padding: 0 14px 14px; font-family: var(--mono); 
 .agent-topline { display: flex; align-items: center; flex-wrap: wrap; row-gap: 6px; gap: 10px; padding: 10px 22px; border-bottom: 1px solid var(--line); background: rgba(234, 229, 217, .3); }
 .agent-topline .spacer, .agent-controls .spacer, .agent-actions .spacer { flex: 1; }
 textarea.agent-input {
-  /* 默认约 A4 竖版高度（96dpi 下 794px，按卡片宽度取 720px）；底边可拖拽自由调高/调矮 */
-  width: 100%; border: 0; border-radius: 0; padding: 18px 22px; height: 720px; min-height: 120px;
+  /* 默认 A4 半页高（96dpi 下 A4 竖版 794px 的一半）；底边手柄可自由拖高/调矮 */
+  width: 100%; border: 0; border-radius: 0; padding: 18px 22px; height: 360px; min-height: 120px;
   font-size: 16px; line-height: 1.7; background: var(--card); resize: vertical;
   /* 原文输入区：跟随「原文区字体」设置（auto = 按翻译页源语言选栈） */
   font-family: var(--font-src, var(--sans));
 }
 textarea.agent-input:focus { box-shadow: none; background: var(--card); }
+/* 整条底边都是拖拽手柄：原生 resize 只有右下角小三角，不好找 */
+.ta-grip {
+  height: 16px; margin-top: -1px; cursor: ns-resize; touch-action: none;
+  background: var(--card); border-top: 1px dashed var(--line-2);
+  display: flex; align-items: center; justify-content: center;
+}
+.ta-grip::after {
+  content: ""; width: 46px; height: 4px; border-radius: 2px;
+  background: var(--line-2); transition: background .15s;
+}
+.ta-grip:hover::after, .ta-grip.dragging::after { background: var(--teal); }
 
 .agent-controls { display: flex; align-items: center; gap: 10px; padding: 10px 22px; border-top: 1px solid var(--line); }
 .agent-status { padding: 8px 22px; border-top: 1px solid var(--line); }
@@ -534,7 +547,7 @@ textarea.agent-input:focus { box-shadow: none; background: var(--card); }
 @media (max-width: 640px) {
   .agent-window > .card-head { padding: 14px 16px; }
   .agent-topline, .agent-controls, .agent-status, .trajectory, .agent-answer { padding-left: 16px; padding-right: 16px; }
-  textarea.agent-input { padding: 14px 16px; height: 46vh; }
+  textarea.agent-input { padding: 14px 16px; height: 30vh; }
   .answer-text { font-size: 15px; }
 }
 

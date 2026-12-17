@@ -976,9 +976,26 @@
       hTimer = setTimeout(() => localStorage.setItem(LS_H, String(textArea.offsetHeight)), 300);
     }).observe(textArea);
     const heightReset = el('button', {
-      class: 'btn sm ghost', title: '恢复默认 A4 高度',
+      class: 'btn sm ghost', title: '恢复默认高度（A4 半页）',
       onclick: () => { textArea.style.height = ''; localStorage.removeItem(LS_H); },
-    }, '↕ A4');
+    }, '↕ ½A4');
+    // 整条底边拖拽手柄：原生 resize 只有右下角小三角不好找，这条随便哪里都能拖。
+    const grip = el('div', { class: 'ta-grip', title: '上下拖动调高度 · 双击复位' });
+    grip.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      const startY = e.clientY;
+      const startH = textArea.offsetHeight;
+      grip.classList.add('dragging');
+      const move = (ev) => { textArea.style.height = `${Math.max(120, startH + ev.clientY - startY)}px`; };
+      const up = () => {
+        grip.classList.remove('dragging');
+        window.removeEventListener('pointermove', move);
+        window.removeEventListener('pointerup', up);
+      };
+      window.addEventListener('pointermove', move);
+      window.addEventListener('pointerup', up);
+    });
+    grip.addEventListener('dblclick', () => { textArea.style.height = ''; localStorage.removeItem(LS_H); });
     const deepToggle = el('input', { type: 'checkbox', checked: t.deep !== false, onchange: (e) => { t.deep = e.target.checked; } });
     const polishStyleSelect = el('select', { class: 'input', style: 'height:28px;padding:3px 8px;font-size:12.5px;width:auto;max-width:150px',
       onchange: (e) => { t.polish_style = e.target.value; } },
@@ -1056,6 +1073,7 @@
         el('span', { class: 'small muted', title: '当前工作范围（产品 · 版本 · 项目）' }, scopeLabel())
       ),
       textArea,
+      grip,
       el('div', { class: 'row row-tight', style: 'align-items:center;margin-top:10px;min-height:28px' },
         el('label', { class: 'inline-toggle' }, deepToggle, '深度思考（多轮自校订）'),
         el('label', { class: 'inline-toggle', title: '翻译前先用原文语言把工单写得更礼貌清晰（加问候/谢谢、修错别字），意思和编号不变' }, polishToggle, '先润色原文'),
