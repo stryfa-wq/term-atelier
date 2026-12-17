@@ -372,6 +372,8 @@ select.pref-ctl:focus, input.pref-ctl:focus { border-color: var(--teal); outline
 .small { font-size: 12px; }
 .mt-0 { margin-top: 0; }
 
+/* 通用：hidden 属性必须生效（.btn 等类的 display 会覆盖 UA 默认 [hidden]） */
+[hidden] { display: none !important; }
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 8px;
   padding: 8px 16px; border-radius: var(--radius); border: 1px solid var(--line-2);

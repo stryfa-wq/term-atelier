@@ -1102,6 +1102,105 @@
     if (tag) tag.textContent = currentModelLabel();
   }
 
+  // ---- 共用翻译菜单：即时翻译与文档翻译复用同一套语言对/模型/深度/润色/偏好控件 ----
+  // 排版同款（.pane-lang 胶囊、.model-pick、details.prefs），状态同一份（state.translate + ta.pref_*）。
+  async function buildTranslationMenu(t, { onLangChange, onModelChange } = {}) {
+    if (!state.polishStyles) {
+      try {
+        const st = await api('/api/settings');
+        state.polishStyles = ((st.config || {}).polish || {}).styles || [];
+      } catch (_) { state.polishStyles = []; }
+    }
+    let countryOptions = [];
+    try {
+      const pluginList = await api('/api/plugins');
+      const set = new Set();
+      (pluginList.plugins || []).forEach((pl) => (pl.countries || []).forEach((c) => set.add(c)));
+      countryOptions = Array.from(set).sort((a, b) => (COUNTRY_NAMES[a] || a).localeCompare(COUNTRY_NAMES[b] || b, 'zh'));
+    } catch (_) { /* optional */ }
+    const sourceSelect = el('select', { onchange: (e) => { t.source = e.target.value; refreshModelTag(); savePref({ source: t.source }); if (onLangChange) onLangChange(); } }, langOptions(t.source));
+    const targetSelect = el('select', { onchange: (e) => { t.target = e.target.value; refreshModelTag(); savePref({ target: t.target }); if (onLangChange) onLangChange(); } }, langOptions(t.target));
+    autosizeSelect(sourceSelect);
+    autosizeSelect(targetSelect);
+    const langGroup = el('span', { class: 'ta-fold' },
+      el('span', { class: 'pane-lang' }, '源语言', sourceSelect),
+      el('span', { class: 'ta-arrow' }, '→'),
+      el('span', { class: 'pane-lang' }, '目标语言', targetSelect));
+    const modelSelect = el('select', {
+      onchange: async (e) => {
+        const id = e.target.value;
+        try {
+          if (id) await api(`/api/models/${encodeURIComponent(id)}/activate`, { method: 'POST' });
+          else await api('/api/models/deactivate', { method: 'POST' });
+          await refreshModels();
+          await refreshOverview();
+          refreshModelTag();
+          if (onModelChange) onModelChange();
+          toast(`已切换到：${currentModelLabel()}`);
+        } catch (error) { toast(error.message, true); }
+      },
+    },
+      el('option', { value: '', selected: !state.activeModel }, '自动路由 / 探测'),
+      state.models.map((m) => el('option', { value: m.id, selected: m.id === state.activeModel },
+        `${m.name || m.model} · ${m.model}`))
+    );
+    autosizeSelect(modelSelect);
+    const modelRight = el('span', { class: 'ta-fold' },
+      el('label', { class: 'model-pick' },
+        el('span', { class: 'small muted' }, '模型'),
+        modelSelect
+      ),
+      el('span', { class: 'tag neutral', id: 'current-model-tag', title: '当前使用的模型' }, currentModelLabel()),
+      el('span', { class: 'small muted', title: '当前工作范围（产品 · 版本 · 项目）' }, scopeLabel()));
+    const deepToggle = el('input', { type: 'checkbox', checked: t.deep !== false, onchange: (e) => { t.deep = e.target.checked; savePref({ deep: t.deep }); } });
+    const polishStyleSelect = el('select', { class: 'input', style: 'height:28px;padding:3px 8px;font-size:12.5px;width:auto;max-width:150px',
+      onchange: (e) => { t.polish_style = e.target.value; } },
+      el('option', { value: '', selected: !t.polish_style }, '默认（见设置）'),
+      (state.polishStyles || []).map((st) => el('option', {
+        value: st.key, selected: st.key === t.polish_style, title: st.instruction || '',
+      }, st.label || st.key)));
+    // 紧凑内联：下拉在前、文字在后，出现/隐藏都不改变标题行高度
+    const polishStyleWrap = el('label', { class: 'inline-toggle', style: t.polish ? '' : 'display:none' },
+      polishStyleSelect, el('span', { class: 'small muted' }, '润色场景'));
+    const polishToggle = el('input', { type: 'checkbox', checked: !!t.polish,
+      onchange: (e) => { t.polish = e.target.checked; polishStyleWrap.style.display = t.polish ? '' : 'none'; savePref({ polish: t.polish }); } });
+    const toggleRow = el('div', { class: 'row row-tight', style: 'align-items:center;margin-top:10px;min-height:28px' },
+      el('label', { class: 'inline-toggle' }, deepToggle, '深度思考（多轮自校订）'),
+      el('label', { class: 'inline-toggle', title: '先用原文语言润色：补礼貌用语、修错别字，意思与编号不变' }, polishToggle, '先润色原文'),
+      polishStyleWrap,
+      el('span', { class: 'spacer' }));
+    const personaSelect = el('select', { class: 'input pref-ctl', onchange: (e) => { t.persona = e.target.value; savePref({ persona: t.persona }); } },
+      el('option', { value: '' }, '自动选择（按品牌/版本/语言对匹配）'),
+      state.personas.map((persona) => el('option', {
+        value: persona.id, selected: persona.id === t.persona,
+      }, `${persona.name} · ${persona.lang_pair === '*' ? '通用' : persona.lang_pair}${persona.origin.startsWith('plugin:') ? ' · 插件' : ''}`))
+    );
+    const countrySelect = el('select', { class: 'input pref-ctl', onchange: (e) => { t.country = e.target.value; savePref({ country: t.country }); } },
+      el('option', { value: '', selected: !t.country }, '自动（不限定地区）'),
+      countryOptions.map((c) => el('option', { value: c, selected: c === t.country }, countryLabel(c))));
+    const prefs = el('details', { class: 'prefs' },
+      el('summary', {}, '翻译偏好',
+        el('span', { class: 'prefs-hint' }, '人设、业务域、目标地区（可选）'),
+        el('span', { class: 'prefs-chev' }, '▾')),
+      el('div', { class: 'prefs-row' },
+        el('label', { class: 'pref-field' }, el('span', { class: 'lbl' }, '人设'), personaSelect),
+        el('label', { class: 'pref-field' }, el('span', { class: 'lbl' }, '业务域（可选）'),
+          el('input', { class: 'input pref-ctl', style: 'width:180px', placeholder: '如 财务 / 供应链 / 平台', value: t.domain,
+            oninput: (e) => { t.domain = e.target.value; refreshModelTag(); savePref({ domain: t.domain }); } })),
+        el('label', { class: 'pref-field' }, el('span', { class: 'lbl' }, '目标地区（禁词）'), countrySelect)));
+    // 挂载到 DOM 后调用：自适应宽度 + 业务域自制下拉
+    function finish() {
+      autosizeSelect(personaSelect, 26);
+      autosizeSelect(countrySelect, 26);
+      const domainInput = prefs.querySelector('.prefs-row input.pref-ctl');
+      if (domainInput) {
+        attachCombo(domainInput, 'domain', null,
+          () => domainSuggestions().map((d) => ({ value: d, label: '' })));
+      }
+    }
+    return { langGroup, sourceSelect, targetSelect, modelRight, modelSelect, toggleRow, prefs, finish };
+  }
+
   // ---------------------------------------------------------------- history
   async function refreshHistory() {
     const h = state.history;
@@ -1376,20 +1475,14 @@
       },
     });
     // 语言对与即时翻译共用（同一份 ta.pref_src / ta.pref_dst）
-    const sourceSelect = el('select', { onchange: (e) => { t.source = e.target.value; savePref({ source: t.source }); refreshGlossary(); } }, langOptions(t.source));
-    const targetSelect = el('select', { onchange: (e) => { t.target = e.target.value; savePref({ target: t.target }); refreshGlossary(); } }, langOptions(t.target));
-    autosizeSelect(sourceSelect);
-    autosizeSelect(targetSelect);
-    // 与即时翻译顶栏同款语言对控件（.pane-lang 24px 胶囊 + →）
-    const langGroup = el('span', { class: 'ta-fold' },
-      el('span', { class: 'pane-lang' }, '源语言', sourceSelect),
-      el('span', { class: 'ta-arrow' }, '→'),
-      el('span', { class: 'pane-lang' }, '目标语言', targetSelect));
+    // 复用即时翻译的整套翻译菜单：语言对 / 模型 / 深度思考 / 先润色原文 / 翻译偏好（人设、业务域、地区）
+    await refreshModels();
+    const menu = await buildTranslationMenu(t, { onLangChange: () => refreshGlossary() });
     const swapBtn = el('button', { class: 'btn sm ghost', title: '交换语言', onclick: () => {
       const tmp = t.source; t.source = t.target; t.target = tmp;
       savePref({ source: t.source, target: t.target });
-      sourceSelect.value = t.source; targetSelect.value = t.target;
-      refreshGlossary();
+      menu.sourceSelect.value = t.source; menu.targetSelect.value = t.target;
+      refreshModelTag(); refreshGlossary();
     } }, '⇄ 交换语言');
     const paste = el('textarea', { class: 'input', rows: 10, style: 'font-size:13px;line-height:1.6', placeholder: '或直接粘贴全文（Markdown / 纯文本）' });
     paste.addEventListener('input', () => refresh(false));
@@ -1733,28 +1826,38 @@
       status.textContent = '已开始新文档：上传或粘贴全文后开始。';
       runBtn.disabled = true;
     };
-    activeActions().replaceChildren(newDocBtn, exportBtn, runBtn);
-    activeView().replaceChildren(
-      el('div', { class: 'card stack' },
+    // 顶部动作区对齐即时翻译：＋ 新文档 / ⇄ 交换语言 放卡片头，开始翻译与导出留在页面右上
+    activeActions().replaceChildren(exportBtn, runBtn);
+    // 与即时翻译同款窗口排版：card-head → agent-topline（语言对 | 模型/范围）→ 正文 → 开关行 → 翻译偏好
+    const topCard = el('section', { class: 'card agent-window' },
+      el('div', { class: 'card-head' },
+        el('div', {}, el('h2', { class: 'card-title' }, '文档翻译'),
+          el('p', { class: 'card-sub' }, '上传或粘贴文档，逐段翻译。')),
+        el('div', { class: 'row row-tight', style: 'min-height:30px;align-items:center' }, newDocBtn, swapBtn)),
+      el('div', { class: 'agent-topline' },
+        menu.langGroup,
+        el('span', { class: 'spacer' }),
+        menu.modelRight),
+      el('div', { style: 'padding:16px 22px 18px;display:flex;flex-direction:column;gap:12px' },
         el('div', { class: 'row', style: 'align-items:flex-end;gap:10px;flex-wrap:wrap' },
           el('label', { class: 'field', style: 'flex:1 1 320px' }, el('span', { class: 'lbl', title: '支持 txt / md / docx / pdf / xlsx / pptx / html / csv' }, '上传文档'), fileInput),
           el('p', { class: 'small muted', style: 'margin:0;flex:1 1 260px' }, '设置与即时翻译共用。')),
-        el('div', { class: 'row', style: 'align-items:center;gap:8px;flex-wrap:wrap' },
-          langGroup, swapBtn,
-          el('span', { class: 'spacer' }),
-          el('span', { class: 'tag neutral', title: '当前使用的模型' }, currentModelLabel()),
-          el('span', { class: 'small muted', title: '当前工作范围（产品 · 版本 · 项目）' }, scopeLabel())),
         el('label', { class: 'inline-toggle', title: '带上上一段与全篇术语，保持跨段一致；关闭可省 token' },
           el('input', { type: 'checkbox', checked: contextMode,
             onchange: (e) => { contextMode = e.target.checked; localStorage.setItem('ta.doc_ctx', contextMode ? '1' : '0'); } }),
           '跨段上下文（上一段原文/译文 + 文档术语表）'),
         el('label', { class: 'field' }, el('span', { class: 'lbl' }, '文档全文'), paste),
+        menu.toggleRow,
+        menu.prefs,
         status,
-        barWrap),
+        barWrap));
+    activeView().replaceChildren(
+      topCard,
       glossaryBox,
       chunksCard,
       summaryBox,
       outWrap);
+    menu.finish();
 
     // 恢复上次文档翻译会话（刷新页面不丢译文与过程）
     async function restoreDocSession() {
@@ -1766,7 +1869,7 @@
         if (s.source_lang && s.target_lang) {
           t.source = s.source_lang; t.target = s.target_lang;
           savePref({ source: t.source, target: t.target });
-          sourceSelect.value = t.source; targetSelect.value = t.target;
+          menu.sourceSelect.value = t.source; menu.targetSelect.value = t.target;
         }
         chunks = s.chunks.map((c) => c.text);
         chunkStates.length = 0;
@@ -1867,16 +1970,10 @@
     const view = activeView();
     await refreshModels();
 
-    const sourceSelect = el('select', { onchange: (e) => { t.source = e.target.value; refreshModelTag(); updatePaneFonts(); savePref({ source: t.source }); } }, langOptions(t.source));
-    const targetSelect = el('select', { onchange: (e) => { t.target = e.target.value; refreshModelTag(); updatePaneFonts(); savePref({ target: t.target }); } }, langOptions(t.target));
-    autosizeSelect(sourceSelect);
-    autosizeSelect(targetSelect);
-    const personaSelect = el('select', { class: 'input pref-ctl', onchange: (e) => { t.persona = e.target.value; savePref({ persona: t.persona }); } },
-      el('option', { value: '' }, '自动选择（按品牌/版本/语言对匹配）'),
-      state.personas.map((persona) => el('option', {
-        value: persona.id, selected: persona.id === t.persona,
-      }, `${persona.name} · ${persona.lang_pair === '*' ? '通用' : persona.lang_pair}${persona.origin.startsWith('plugin:') ? ' · 插件' : ''}`))
-    );
+    const menu = await buildTranslationMenu(t, {
+      onLangChange: () => updatePaneFonts(),
+      onModelChange: () => renderView(),
+    });
 
     let sessionSaveTimer = null;
     const queueSaveSession = () => {
@@ -2021,47 +2118,19 @@
       },
     }, icon(ICONS.paste), '粘贴');
     // ---- 顶栏可折叠：语言对/模型设定好后折成一行摘要，不用一直看到 ----
-    const foldGroup = el('span', { class: 'ta-fold' },
-      el('span', { class: 'pane-lang' }, '源语言', sourceSelect),
-      el('span', { class: 'ta-arrow' }, '→'),
-      el('span', { class: 'pane-lang' }, '目标语言', targetSelect));
-    const modelSelect = el('select', {
-      id: 'model-select',
-      onchange: async (e) => {
-        const id = e.target.value;
-        try {
-          if (id) await api(`/api/models/${encodeURIComponent(id)}/activate`, { method: 'POST' });
-          else await api('/api/models/deactivate', { method: 'POST' });
-          await refreshModels();
-          await refreshOverview();
-          renderView();
-          toast(`已切换到：${currentModelLabel()}`);
-        } catch (error) { toast(error.message, true); }
-      },
-    },
-      el('option', { value: '', selected: !state.activeModel }, '自动路由 / 探测'),
-      state.models.map((m) => el('option', { value: m.id, selected: m.id === state.activeModel },
-        `${m.name || m.model} · ${m.model}`))
-    );
-    autosizeSelect(modelSelect);
+    const foldGroup = menu.langGroup;
     const miniBtn = el('button', {
       class: 'btn sm', title: '弹出小窗翻译（浮于上层，无地址栏）',
       onclick: openMini,
     }, icon(ICONS.pip), '小窗');
-    const foldRight = el('span', { class: 'ta-fold' },
-      el('label', { class: 'model-pick' },
-        el('span', { class: 'small muted' }, '模型'),
-        modelSelect
-      ),
-      el('span', { class: 'tag neutral', id: 'current-model-tag', title: '当前使用的模型' }, currentModelLabel()),
-      el('span', { class: 'small muted', title: '当前工作范围（产品 · 版本 · 项目）' }, scopeLabel()));
+    const foldRight = menu.modelRight;
     const foldSum = el('span', { class: 'ta-fold-sum', title: '点击展开重新选择' });
     foldSum.addEventListener('click', () => setFold(false));
     const foldBtn = el('button', { class: 'ta-fold-btn' });
     foldBtn.addEventListener('click', () => setFold(localStorage.getItem('ta.top_fold') !== '1'));
     function foldSummary() {
-      const s = sourceSelect.options[sourceSelect.selectedIndex]?.text || state.translate.source;
-      const d = targetSelect.options[targetSelect.selectedIndex]?.text || state.translate.target;
+      const s = menu.sourceSelect.options[menu.sourceSelect.selectedIndex]?.text || state.translate.source;
+      const d = menu.targetSelect.options[menu.targetSelect.selectedIndex]?.text || state.translate.target;
       foldSum.textContent = `${s} → ${d} · ${currentModelLabel()}`;
     }
     function applyFold() {
@@ -2079,18 +2148,6 @@
       applyFold();
     }
     applyFold();
-    const deepToggle = el('input', { type: 'checkbox', checked: t.deep !== false, onchange: (e) => { t.deep = e.target.checked; savePref({ deep: t.deep }); } });
-    const polishStyleSelect = el('select', { class: 'input', style: 'height:28px;padding:3px 8px;font-size:12.5px;width:auto;max-width:150px',
-      onchange: (e) => { t.polish_style = e.target.value; } },
-      el('option', { value: '', selected: !t.polish_style }, '默认（见设置）'),
-      (state.polishStyles || []).map((st) => el('option', {
-        value: st.key, selected: st.key === t.polish_style, title: st.instruction || '',
-      }, st.label || st.key)));
-    // 紧凑内联：下拉在前、文字在后，出现/隐藏都不改变标题行高度
-    const polishStyleWrap = el('label', { class: 'inline-toggle', style: t.polish ? '' : 'display:none' },
-      polishStyleSelect, el('span', { class: 'small muted' }, '润色场景'));
-    const polishToggle = el('input', { type: 'checkbox', checked: !!t.polish,
-      onchange: (e) => { t.polish = e.target.checked; polishStyleWrap.style.display = t.polish ? '' : 'none'; savePref({ polish: t.polish }); } });
 
     const trajectory = el('div', { class: 'trajectory', id: 'trajectory' });
     const answer = el('div', { class: 'agent-answer', id: 'agent-answer' });
@@ -2147,12 +2204,7 @@
       ),
       textArea,
       grip,
-      el('div', { class: 'row row-tight', style: 'align-items:center;margin-top:10px;min-height:28px' },
-        el('label', { class: 'inline-toggle' }, deepToggle, '深度思考（多轮自校订）'),
-        el('label', { class: 'inline-toggle', title: '先用原文语言润色：补礼貌用语、修错别字，意思与编号不变' }, polishToggle, '先润色原文'),
-        polishStyleWrap,
-        el('span', { class: 'spacer' })
-      ),
+      menu.toggleRow,
       el('div', { class: 'agent-controls' },
         counter,
         heightReset,
@@ -2169,52 +2221,12 @@
     );
 
     // Target countries come from enabled plugins' locale packs.
-    if (!state.polishStyles) {
-      try {
-        const st = await api('/api/settings');
-        state.polishStyles = ((st.config || {}).polish || {}).styles || [];
-      } catch (_) { state.polishStyles = []; }
-    }
-    polishStyleSelect.replaceChildren(
-      el('option', { value: '', selected: !t.polish_style }, '默认（见设置）'),
-      ...(state.polishStyles || []).map((st) => el('option', {
-        value: st.key, selected: st.key === t.polish_style, title: st.instruction || '',
-      }, st.label || st.key)));
-    let countryOptions = [];
-    try {
-      const pluginList = await api('/api/plugins');
-      const set = new Set();
-      (pluginList.plugins || []).forEach((pl) => (pl.countries || []).forEach((c) => set.add(c)));
-      countryOptions = Array.from(set).sort((a, b) => (COUNTRY_NAMES[a] || a).localeCompare(COUNTRY_NAMES[b] || b, 'zh'));
-    } catch (_) { /* optional */ }
-    const countrySelect = el('select', { class: 'input pref-ctl', onchange: (e) => { t.country = e.target.value; savePref({ country: t.country }); } },
-      el('option', { value: '', selected: !t.country }, '自动（不限定地区）'),
-      countryOptions.map((c) => el('option', { value: c, selected: c === t.country }, countryLabel(c))));
-
     // 偏好收进翻译窗口内部：控件与顶栏同规格（24px、渐变底、自适应宽），mono 标签
-    const prefs = el('details', { class: 'prefs', style: 'margin-top:12px' },
-      el('summary', {}, '翻译偏好',
-        el('span', { class: 'prefs-hint' }, '人设、业务域、目标地区（可选）'),
-        el('span', { class: 'prefs-chev' }, '▾')),
-      el('div', { class: 'prefs-row' },
-        el('label', { class: 'pref-field' }, el('span', { class: 'lbl' }, '人设'), personaSelect),
-        el('label', { class: 'pref-field' }, el('span', { class: 'lbl' }, '业务域（可选）'),
-          el('input', { class: 'input pref-ctl', style: 'width:180px', placeholder: '如 财务 / 供应链 / 平台', value: t.domain,
-            oninput: (e) => { t.domain = e.target.value; refreshModelTag(); savePref({ domain: t.domain }); } })),
-        el('label', { class: 'pref-field' }, el('span', { class: 'lbl' }, '目标地区（禁词）'), countrySelect)
-      )
-    );
-    windowCard.append(prefs);
+    menu.prefs.style.marginTop = '12px';
+    windowCard.append(menu.prefs);
 
     view.replaceChildren(windowCard);
-    autosizeSelect(personaSelect, 26);
-    autosizeSelect(countrySelect, 26);
-    // 业务域候选改用自制下拉：跟主题、不加粗（原生 datalist 弹层白底黑字且匹配前缀加粗）
-    const domainInput = $('.prefs-row input.pref-ctl');
-    if (domainInput) {
-      attachCombo(domainInput, 'domain', null,
-        () => domainSuggestions().map((d) => ({ value: d, label: '' })));
-    }
+    menu.finish();
     if (t.result) renderAgentResultInto(answer, t.result);
     else answer.replaceChildren(el('p', { class: 'small muted', style: 'margin:0;padding:10px 2px' }, '译文将显示在这里。'));
     if (t.run && t.run.steps && t.run.steps.length) renderStepsInto(trajectory, t.run.steps);
