@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import shutil
 from pathlib import Path
 
@@ -431,3 +432,60 @@ def test_task_timeout_applies_to_auto_endpoint(monkeypatch):
     assert calls[0][1] == 45.0
     router.complete([{"role": "user", "content": "x"}])
     assert calls[1][1] != 45.0
+
+
+def test_parse_segments_and_docx_export_roundtrip(client: TestClient, tmp_path: Path):
+    """docx segments keep locators so translated text can be written back in place."""
+    from docx import Document
+
+    src = tmp_path / "demo.docx"
+    doc = Document()
+    doc.add_paragraph("Voucher approval workflow is live.")
+    doc.add_paragraph("凭证审核流程已上线。")
+    doc.save(str(src))
+
+    with src.open("rb") as handle:
+        parsed = client.post("/api/parse-segments", files={"file": ("demo.docx", handle)})
+    assert parsed.status_code == 200, parsed.text
+    payload = parsed.json()
+    assert payload["can_export"] is True
+    ids = [seg["id"] for seg in payload["segments"]]
+    assert ids == ["p:0", "p:1"]
+
+    mapping = {"p:0": "凭证审批流程已上线。", "p:1": "Voucher approval is live."}
+    with src.open("rb") as handle:
+        exported = client.post(
+            "/api/export-document",
+            files={"file": ("demo.docx", handle)},
+            data={"translations": json.dumps(mapping, ensure_ascii=False)},
+        )
+    assert exported.status_code == 200, exported.text
+    out = tmp_path / "out.docx"
+    out.write_bytes(exported.content)
+    texts = [p.text for p in Document(str(out)).paragraphs]
+    assert texts == ["凭证审批流程已上线。", "Voucher approval is live."]
+
+
+def test_export_rejects_unsupported_format(client: TestClient):
+    response = client.post(
+        "/api/export-document",
+        files={"file": ("notes.txt", b"hello")},
+        data={"translations": "{}"},
+    )
+    assert response.status_code == 400
+
+
+def test_docs_glossary_prescan_returns_matching_terms(client: TestClient):
+    response = client.post(
+        "/api/docs/glossary",
+        json={
+            "text": "保存凭证时提示成本中心未启用",
+            "source_lang": "zh", "target_lang": "en",
+            "brand": "kingdee_cloud_star", "version": "v8", "project": "*",
+        },
+    )
+    assert response.status_code == 200
+    payload = response.json()
+    sources = [t["source"] for t in payload["terms"]]
+    assert "成本中心" in sources
+    assert payload["term_total"] == len(payload["terms"])

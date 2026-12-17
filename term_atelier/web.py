@@ -8,12 +8,19 @@ import uuid
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, File, HTTPException, Query, UploadFile
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from .backends.base import BackendError, build_backend
-from .docparse import DocumentParseError, parse_document, supported_extensions
+from .docparse import (
+    EXPORTABLE_SUFFIXES,
+    DocumentParseError,
+    export_translated,
+    parse_document,
+    parse_segments,
+    supported_extensions,
+)
 from .agent import AgentRunner
 from .config import default_data_dir, load_config, save_config
 from .models import (
@@ -442,6 +449,141 @@ def create_app(data_dir: Path | None = None, plugin_root: Path | None = None) ->
             if temp_path is not None:
                 temp_path.unlink(missing_ok=True)
         return {"filename": filename, "text": text, "chars": len(text)}
+
+    @app.post("/api/parse-segments")
+    async def parse_segments_upload(file: UploadFile = File(...)) -> dict[str, Any]:
+        """Split an uploaded document into translatable segments with locators.
+
+        docx/xlsx/pptx keep their locators so the translated result can be
+        written back in the original format; other formats fall back to
+        paragraph segments of the extracted plain text.
+        """
+        filename = file.filename or "upload.txt"
+        suffix = Path(filename).suffix.lower() or ".txt"
+        data = await file.read()
+        limit = max(1, int(state.config.files.max_upload_mib)) * 1024 * 1024
+        if len(data) > limit:
+            raise HTTPException(
+                413, f"文件超过 {limit // 1024 // 1024} MB，请截取需要的片段再导入（设置页可调上限）"
+            )
+        temp_path: Path | None = None
+        try:
+            with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as handle:
+                handle.write(data)
+                temp_path = Path(handle.name)
+            segments = parse_segments(temp_path, filename)
+            text = parse_document(temp_path, filename, max_bytes=limit)
+        except DocumentParseError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        finally:
+            if temp_path is not None:
+                temp_path.unlink(missing_ok=True)
+        return {
+            "filename": filename,
+            "segments": segments,
+            "text": text,
+            "chars": len(text),
+            "can_export": suffix in EXPORTABLE_SUFFIXES,
+        }
+
+    @app.post("/api/export-document")
+    async def export_document(
+        file: UploadFile = File(...),
+        translations: str = Form("{}"),
+    ) -> Response:
+        """Write translated segments back into the uploaded file's own format."""
+        filename = file.filename or "upload.docx"
+        suffix = Path(filename).suffix.lower()
+        if suffix not in EXPORTABLE_SUFFIXES:
+            raise HTTPException(
+                400, "该格式不支持原格式导出（支持 docx / xlsx / pptx），请用纯文本下载"
+            )
+        try:
+            mapping = json.loads(translations)
+        except json.JSONDecodeError as exc:
+            raise HTTPException(400, "translations 不是合法 JSON") from exc
+        if not isinstance(mapping, dict):
+            raise HTTPException(400, "translations 必须是 {段落 id: 译文} 的 JSON 对象")
+        data = await file.read()
+        limit = max(1, int(state.config.files.max_upload_mib)) * 1024 * 1024
+        if len(data) > limit:
+            raise HTTPException(
+                413, f"文件超过 {limit // 1024 // 1024} MB，请截取需要的片段再导入"
+            )
+        temp_in: Path | None = None
+        temp_out: Path | None = None
+        try:
+            with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as handle:
+                handle.write(data)
+                temp_in = Path(handle.name)
+            with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as handle:
+                temp_out = Path(handle.name)
+            export_translated(temp_in, filename, {str(k): str(v) for k, v in mapping.items()}, temp_out)
+            payload = temp_out.read_bytes()
+        except DocumentParseError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        finally:
+            if temp_in is not None:
+                temp_in.unlink(missing_ok=True)
+            if temp_out is not None:
+                temp_out.unlink(missing_ok=True)
+        stem = Path(filename).stem
+        download_name = f"{stem}.translated{suffix}"
+        media_type = {
+            ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            ".xlsm": "application/vnd.ms-excel.sheet.macroEnabled.12",
+            ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        }.get(suffix, "application/octet-stream")
+        return Response(
+            content=payload,
+            media_type=media_type,
+            headers={"Content-Disposition": f'attachment; filename="{download_name}"'},
+        )
+
+    @app.post("/api/docs/glossary")
+    def docs_glossary(payload: dict[str, Any]) -> dict[str, Any]:
+        """Pre-scan a whole document for the terms/corrections that will apply.
+
+        Programmatic (no model call): gives the user the "document glossary"
+        before translating so cross-segment consistency is visible upfront.
+        """
+        text = str(payload.get("text") or "")
+        if not text.strip():
+            return {"terms": [], "corrections": [], "term_total": 0, "correction_total": 0}
+        try:
+            request = TranslationRequest(
+                text=text,
+                source_lang=str(payload.get("source_lang") or "zh"),
+                target_lang=str(payload.get("target_lang") or "en"),
+                brand=str(payload.get("brand") or "*"),
+                version=str(payload.get("version") or "*"),
+                project=str(payload.get("project") or "*"),
+                domain=(payload.get("domain") or None),
+            )
+        except Exception as exc:  # noqa: BLE001 - invalid scope values
+            raise HTTPException(400, f"范围参数不合法：{exc}") from exc
+        context = state.orchestrator.build_context(request)
+        terms = context["term_hits"]
+        corrections = context["memory_hits"]
+        return {
+            "terms": [
+                {
+                    "source": t.source_term, "target": t.target_term,
+                    "domain": t.domain or "", "origin": t.origin or "",
+                }
+                for t in terms
+            ],
+            "term_total": len(terms),
+            "corrections": [
+                {
+                    "source": c.source_span, "accepted": c.accepted,
+                    "rejected": list(c.rejected or []), "note": c.note or "",
+                }
+                for c in corrections
+            ],
+            "correction_total": len(corrections),
+        }
 
     @app.get("/api/documents")
     def list_documents(
