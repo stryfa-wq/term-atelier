@@ -65,6 +65,50 @@
     return node;
   }
 
+  // 线性小图标（feather 风格，stroke 用 currentColor，自动跟随主题与文字色）。
+  function icon(paths, size = 13) {
+    const ns = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('width', size); svg.setAttribute('height', size);
+    svg.setAttribute('fill', 'none'); svg.setAttribute('stroke', 'currentColor');
+    svg.setAttribute('stroke-width', '2'); svg.setAttribute('stroke-linecap', 'round');
+    svg.setAttribute('stroke-linejoin', 'round');
+    svg.style.flex = 'none';
+    for (const d of paths) {
+      const p = document.createElementNS(ns, 'path');
+      p.setAttribute('d', d);
+      svg.append(p);
+    }
+    return svg;
+  }
+  const ICONS = {
+    copy: ['M9 9h11v11a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2V11', 'M15 5H5a2 2 0 0 0-2 2v10'],
+    paste: ['M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2', 'M9 2h6v4H9z'],
+    exitZen: ['M4 14h6v6', 'M20 10h-6V4', 'M14 10L21 3', 'M3 21l7-7'],
+  };
+  // select 宽度自适应当前选中项文字：原生 select 按最长选项占宽，选中短项会留大片空白。
+  function autosizeSelect(select, extra = 22) {
+    const measure = document.createElement('span');
+    measure.style.cssText = 'position:absolute;left:-9999px;top:0;white-space:pre;visibility:hidden;';
+    const apply = () => {
+      const cs = getComputedStyle(select);
+      measure.style.fontFamily = cs.fontFamily;
+      measure.style.fontSize = cs.fontSize;
+      measure.style.fontWeight = cs.fontWeight;
+      measure.style.letterSpacing = cs.letterSpacing;
+      measure.textContent = select.options[select.selectedIndex]?.text || '';
+      document.body.appendChild(measure);
+      const w = Math.ceil(measure.getBoundingClientRect().width);
+      measure.remove();
+      select.style.width = `${Math.max(28, w + extra)}px`;
+    };
+    select.addEventListener('change', apply);
+    requestAnimationFrame(apply); // 等入 DOM、样式生效后再量
+    return apply;
+  }
+
+
   function escapeHtml(value) {
     return String(value ?? '').replace(/[&<>"']/g, (ch) => (
       { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]
@@ -243,6 +287,8 @@
     }
   });
   applyZen();
+  // 退出精简钮只留图标：收缩箭头，文字去掉
+  if (zenExit) zenExit.replaceChildren(icon(ICONS.exitZen, 14));
 
   // ---------------------------------------------------------------- themes
   // 主题档位与配色移植自 astock-platform（浅色/深色/高端/国色 + 自定义），
@@ -1334,11 +1380,6 @@
     windowCard.append(prefs);
 
     view.replaceChildren(windowCard);
-    // 退出精简按钮嵌进顶栏行最左端（用模块级引用，视图重建后重新挂载）
-    if (zenExit) {
-      const tl = windowCard.querySelector('.agent-topline');
-      if (tl) tl.prepend(zenExit);
-    }
     if (t.result) renderAgentResultInto(answer, t.result);
     if (t.run && t.run.steps && t.run.steps.length) renderStepsInto(trajectory, t.run.steps);
 
@@ -3482,44 +3523,3 @@
 
   boot();
 })();
-  // 线性小图标（feather 风格，stroke 用 currentColor，自动跟随主题与文字色）。
-  function icon(paths, size = 13) {
-    const ns = 'http://www.w3.org/2000/svg';
-    const svg = document.createElementNS(ns, 'svg');
-    svg.setAttribute('viewBox', '0 0 24 24');
-    svg.setAttribute('width', size); svg.setAttribute('height', size);
-    svg.setAttribute('fill', 'none'); svg.setAttribute('stroke', 'currentColor');
-    svg.setAttribute('stroke-width', '2'); svg.setAttribute('stroke-linecap', 'round');
-    svg.setAttribute('stroke-linejoin', 'round');
-    svg.style.flex = 'none';
-    for (const d of paths) {
-      const p = document.createElementNS(ns, 'path');
-      p.setAttribute('d', d);
-      svg.append(p);
-    }
-    return svg;
-  }
-  const ICONS = {
-    copy: ['M9 9h11v11a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2V11', 'M15 5H5a2 2 0 0 0-2 2v10'],
-    paste: ['M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2', 'M9 2h6v4H9z'],
-  };
-  // select 宽度自适应当前选中项文字：原生 select 按最长选项占宽，选中短项会留大片空白。
-  function autosizeSelect(select, extra = 22) {
-    const measure = document.createElement('span');
-    measure.style.cssText = 'position:absolute;left:-9999px;top:0;white-space:pre;visibility:hidden;';
-    const apply = () => {
-      const cs = getComputedStyle(select);
-      measure.style.fontFamily = cs.fontFamily;
-      measure.style.fontSize = cs.fontSize;
-      measure.style.fontWeight = cs.fontWeight;
-      measure.style.letterSpacing = cs.letterSpacing;
-      measure.textContent = select.options[select.selectedIndex]?.text || '';
-      document.body.appendChild(measure);
-      const w = Math.ceil(measure.getBoundingClientRect().width);
-      measure.remove();
-      select.style.width = `${Math.max(28, w + extra)}px`;
-    };
-    select.addEventListener('change', apply);
-    requestAnimationFrame(apply); // 等入 DOM、样式生效后再量
-    return apply;
-  }

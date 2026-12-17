@@ -138,14 +138,24 @@ body.rail-folded .nav a, body.rail-folded .nav-drawer-btn {
 body.rail-folded .nav .nav-idx { font-size: 12px; }
 body.rail-folded .backend-pill { font-size: 0; gap: 0; padding: 5px; }
 body.rail-folded .rail-foot { align-items: center; }
-/* 精简模式：侧栏与页头整体隐藏，顶栏折成摘要（JS 强制），退出钮嵌在顶栏行最左端 */
+/* 精简模式：侧栏与页头整体隐藏，顶栏折成摘要（JS 强制）；
+   退出钮固定屏幕左上角，纯图标 28px，顶栏行左移让位不遮挡 */
 body.zen .app { grid-template-columns: 1fr; }
 body.zen .rail { display: none; }
 body.zen .page-head { display: none; }
 body.zen .stage { padding-top: 16px; }
 body.zen .ta-fold-btn { display: none; }
-#zen-exit { display: none; }
+body.zen .agent-topline { padding-left: 52px; }
+#zen-exit {
+  display: none; position: fixed; top: 10px; left: 12px; z-index: 90;
+  width: 28px; height: 28px; padding: 0;
+  border: 1px solid var(--line-2); border-radius: 6px;
+  background: linear-gradient(180deg, var(--card), var(--paper-2)); color: var(--ink-3);
+  box-shadow: 0 1px 4px color-mix(in srgb, var(--ink) 12%, transparent);
+  transition: border-color .15s, color .15s;
+}
 body.zen #zen-exit { display: inline-flex; }
+#zen-exit:hover { color: var(--teal); border-color: color-mix(in srgb, var(--teal) 55%, var(--line-2)); }
 .zen-toggle { right: 42px; }
 body.rail-folded .zen-toggle { display: none; }
 .wordmark { display: flex; flex-direction: column; gap: 2px; padding: 0 4px; }
