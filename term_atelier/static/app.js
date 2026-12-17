@@ -870,16 +870,16 @@
 
   // ------------------------------------------------------------------ chrome
   const VIEW_META = {
-    translate: { eyebrow: 'QUICK', title: '即时翻译', sub: '就地翻译一段文本：智能体逐步检索记忆、规划、起草、深度校订并守卫复核，思考过程与最终译文都在下方展开。整篇文档请去「文档翻译」。' },
-    docs: { eyebrow: 'DOCS', title: '文档翻译', sub: '上传 txt / md / docx / pdf / xlsx / pptx / html / csv（或直接粘贴），切成段落逐段实时翻译——每段都走与即时翻译相同的术语、纠错记忆、全局规则、人设与守卫；完成后拼装全文，可复制或下载。' },
-    learn: { eyebrow: 'STUDY', title: '学习', sub: '把技术文档或群聊片段交给工坊抽取候选术语与纠错。候选先进入待审核队列，人工确认后才会用于翻译。' },
-    terms: { eyebrow: 'GLOSSARY', title: '术语表', sub: '按产品、版本与项目隔离；通用（*）条目对所有范围生效。只有“已启用”的术语会进入翻译提示词。' },
-    corrections: { eyebrow: 'MEMORY', title: '纠错记忆', sub: '记录“不要这样译，要那样译”。已启用的条目会在翻译时注入提示词，并在译文里被 reject-guard 复核。' },
-    personas: { eyebrow: 'VOICE', title: '人设', sub: '人设决定译文之外的“说话方式”：称呼、语气、面向文档还是客户。可新建、复制、编辑。' },
-    polish: { eyebrow: 'POLISH', title: '润色场景', sub: '「先润色原文」的场景库：15 个内置场景 + 自定义。每个场景有 id、名称和喂给模型的要求；翻译页未选场景时用默认场景。' },
-    history: { eyebrow: 'CONVERSATIONS', title: '历史对话', sub: '每一次翻译都会自动留档：可回看、直接修改译文（旧译文记为被拒绝、新译文记为认可），还能从历史里提炼你们的专属人设。' },
-    plugins: { eyebrow: 'PLUGINS', title: '插件', sub: '每个插件是一个文件夹：术语包、人设、提示词补充，可选 Python 钩子。放进去、刷新即可。' },
-    settings: { eyebrow: 'SETTINGS', title: '设置', sub: '推理后端只认 OpenAI 兼容协议：Ollama、llama.cpp、vLLM 或云端 API，换引擎只改地址和模型名。' },
+    translate: { eyebrow: 'QUICK', title: '即时翻译', sub: '翻译单段文本；检索、起草、校订与守卫过程实时展开。' },
+    docs: { eyebrow: 'DOCS', title: '文档翻译', sub: '上传或粘贴文档，逐段翻译；沿用同一套术语、纠错与人设，支持导出原格式。' },
+    learn: { eyebrow: 'STUDY', title: '学习', sub: '从文档或群聊中抽取候选术语与纠错，确认后生效。' },
+    terms: { eyebrow: 'GLOSSARY', title: '术语表', sub: '按产品、版本、项目隔离；仅已启用术语进入翻译。' },
+    corrections: { eyebrow: 'MEMORY', title: '纠错记忆', sub: '记录“不要这样译，要那样译”；已启用条目注入翻译并经守卫复核。' },
+    personas: { eyebrow: 'VOICE', title: '人设', sub: '设定称呼、语气与面向；可新建、复制、编辑。' },
+    polish: { eyebrow: 'POLISH', title: '润色场景', sub: '“先润色原文”的场景库：内置 15 个，支持自定义。' },
+    history: { eyebrow: 'CONVERSATIONS', title: '历史对话', sub: '翻译自动留档；可回看、修改译文并提炼人设。' },
+    plugins: { eyebrow: 'PLUGINS', title: '插件', sub: '插件文件夹：术语包、人设、提示词补充与可选钩子。' },
+    settings: { eyebrow: 'SETTINGS', title: '设置', sub: 'OpenAI 兼容协议：Ollama、llama.cpp、vLLM 或云端 API。' },
   };
 
   const DRAWER_VIEWS = new Set(['learn', 'terms', 'corrections', 'personas', 'polish', 'plugins', 'history', 'settings']);
@@ -1129,7 +1129,7 @@
         el('p', { class: 'small muted', style: 'margin:0' }, `原文：${entry.source_text}`),
         el('label', { class: 'field' }, el('span', { class: 'lbl' }, '修正后的译文'), area),
         el('p', { class: 'small muted', style: 'margin:0' },
-          '保存后：旧译文记为“被拒绝”，新译文记为“认可”并立即启用，在后续翻译中注入提示词。'),
+          '旧译文记为被拒绝，新译文记为待提炼纠错（启用后生效）。'),
       ),
       actions: [{
         label: '保存修改', class: 'primary',
@@ -1156,7 +1156,7 @@
       return el('section', { class: 'card' },
         el('div', { class: 'card-head' }, el('div', {},
           el('h2', { class: 'card-title' }, '文档翻译历史'),
-          el('p', { class: 'card-sub' }, '按文档保存的整篇记录：点「打开」可恢复各段译文与思考过程（只显示当前范围的记录）。'))),
+          el('p', { class: 'card-sub' }, '整篇文档翻译记录；打开可恢复译文与过程。'))),
         el('div', { class: 'stack' }, items.map((item) => {
           const chunkList = item.chunks || [];
           const done = chunkList.filter((c) => c.status === 'done').length;
@@ -1295,7 +1295,7 @@
     let sourceFile = null;        // 上传的原文件（用于原格式导出）
     let segments = null;          // [{ id, text, kind }]，有则按段 id 回填
     let canExport = false;
-    const status = el('p', { class: 'small muted', style: 'margin:0' }, '上传或粘贴文档后开始；每段都走即时翻译同一套术语 / 纠错记忆 / 全局规则 / 人设。');
+    const status = el('p', { class: 'small muted', style: 'margin:0' }, '上传或粘贴文档后开始。');
     const fileInput = el('input', {
       class: 'input', type: 'file',
       accept: '.txt,.md,.markdown,.docx,.pdf,.xlsx,.xlsm,.pptx,.csv,.html,.htm,text/plain,text/markdown',
@@ -1336,7 +1336,7 @@
     const chunksCard = el('div', { class: 'card', hidden: true }, chunkList);
     const outText = el('div', { style: 'white-space:pre-wrap;line-height:1.7;font-size:14px' });
     const outWrap = el('div', { class: 'card' },
-      el('p', { class: 'small muted', style: 'margin:0 0 8px' }, '译文全文（按段序拼装）：'),
+      el('p', { class: 'small muted', style: 'margin:0 0 8px' }, '译文全文：'),
       outText,
       el('div', { class: 'row', style: 'margin-top:10px;gap:8px' },
         el('button', { class: 'btn', onclick: () => copyText(outWrap.dataset.text, '已复制全文') }, '复制全文'),
@@ -1397,7 +1397,7 @@
         glossaryBox.hidden = false;
         glossaryBox.replaceChildren(...[
           el('p', { class: 'lbl', style: 'margin:0 0 6px' },
-            `本文档术语表（预扫描，程序化不调模型）：术语 ${g.term_total} 条 · 纠错/规则 ${g.correction_total} 条`),
+            `本文档术语表（预扫描）：术语 ${g.term_total} 条 · 纠错/规则 ${g.correction_total} 条`),
           g.term_total ? el('div', { class: 'know-row' },
             el('span', { class: 'know-label' }, `术语 ${g.term_total} 条`),
             el('div', { class: 'hits' }, g.terms.slice(0, 20).map((x) => chip(x.source, x.target,
@@ -1407,7 +1407,7 @@
             el('div', { class: 'hits' }, g.corrections.slice(0, 20).map((x) => chip(x.source, x.accepted,
               [x.note || '', x.rejected && x.rejected.length ? `被否：${x.rejected.join(' / ')}` : ''].filter(Boolean).join(' · '))))) : null,
           el('p', { class: 'small muted', style: 'margin:6px 0 0' },
-            '每段翻译都会注入这里列出的术语与纠错，跨段译法保持一致。'),
+            '每段注入以上术语与纠错，保持跨段一致。'),
         ].filter(Boolean));
       } catch (_) { /* 预扫描失败不影响翻译 */ }
     }
@@ -1436,7 +1436,7 @@
           : el('p', { class: 'small muted' }, st.error ? `失败：${st.error}` : '等待翻译…'));
       const traj = st.steps && st.steps.length
         ? el('details', { class: 'doc-traj' },
-          el('summary', {}, `思考过程（${st.steps.length} 步）——含引用的知识`),
+          el('summary', {}, `思考过程（${st.steps.length} 步）`),
           (() => { const box = el('div', { class: 'trajectory' }); renderStepsInto(box, st.steps); return box; })())
         : null;
       const resultMeta = st.result ? el('div', { class: 'doc-meta' },
@@ -1505,8 +1505,6 @@
           el('span', { class: 'know-label' }, `纠错/规则 ${agg.corrections.length} 条`),
           el('div', { class: 'hits' }, agg.corrections.slice(0, 20).map((x) => chip(x.source_span, x.accepted,
             [x.note || '', x.rejected && x.rejected.length ? `被否：${x.rejected.join(' / ')}` : ''].filter(Boolean).join(' · '))))) : null,
-        el('p', { class: 'small muted', style: 'margin:6px 0 0' },
-          '展开任意一段的「思考过程」可看该段具体引用了哪些术语/纠错/规则；点段落可回看原文。'),
       ].filter(Boolean));
     }
 
@@ -1524,7 +1522,7 @@
       summaryBox.hidden = true;
       const n = paste.value.trim().length;
       status.textContent = n
-        ? `已载入 ${n} 字符 → 切成 ${chunks.length} 段（每段都读术语/纠错/规则/人设）`
+        ? `已载入 ${n} 字符，切为 ${chunks.length} 段`
         : '上传或粘贴文档后开始。';
       runBtn.disabled = !n;
       clearTimeout(glossaryTimer);
@@ -1612,8 +1610,8 @@
       running = false;
       refreshDocHistory();
       status.textContent = failed
-        ? `完成：共 ${chunks.length} 段，其中 ${failed} 段失败（已保留原文，详见进度列表）；每段照常进「历史对话」。`
-        : `完成：共 ${chunks.length} 段已翻译并拼装全文；每段照常进「历史对话」，可继续记纠错。`;
+        ? `完成：${chunks.length} 段，${failed} 段失败（已保留原文）。`
+        : `完成：${chunks.length} 段已翻译并拼装全文。`;
     };
     exportBtn.onclick = async () => {
       if (!sourceFile) { toast('请先上传原文档再导出', true); return; }
@@ -1626,7 +1624,7 @@
           else fallback.push(segments[i].text);
         });
       } else {
-        toast('当前内容不是上传文档的分段（或已改动），无法回填原格式', true); return;
+        toast('当前内容不是上传文档分段，无法回填原格式', true); return;
       }
       exportBtn.disabled = true;
       exportBtn.textContent = '导出中…';
@@ -1680,10 +1678,10 @@
     activeView().replaceChildren(
       el('div', { class: 'card stack' },
         el('div', { class: 'row', style: 'align-items:flex-end;gap:10px;flex-wrap:wrap' },
-          el('label', { class: 'field', style: 'flex:1 1 320px' }, el('span', { class: 'lbl' }, '上传文档（txt / md / docx / pdf / xlsx / pptx / html / csv）'), fileInput),
-          el('p', { class: 'small muted', style: 'margin:0;flex:1 1 260px' }, '当前翻译设置全部生效：语言对、产品范围、领域、人设、润色原文、深度校订——与即时翻译共用。')),
-        el('p', { class: 'small muted', style: 'margin:0' }, `本次将按：${prefBits.join(' · ')}（要改去「01 即时翻译」的翻译偏好，这里跟着走）`),
-        el('label', { class: 'inline-toggle', title: '每段翻译带上上一段原文/译文与全篇术语表，避免跨段指代、时态、用词不一致；关掉更省 token' },
+          el('label', { class: 'field', style: 'flex:1 1 320px' }, el('span', { class: 'lbl', title: '支持 txt / md / docx / pdf / xlsx / pptx / html / csv' }, '上传文档'), fileInput),
+          el('p', { class: 'small muted', style: 'margin:0;flex:1 1 260px' }, '设置与即时翻译共用。')),
+        el('p', { class: 'small muted', style: 'margin:0' }, `当前：${prefBits.join(' · ')}（在「01 即时翻译」的翻译偏好中修改）`),
+        el('label', { class: 'inline-toggle', title: '带上上一段与全篇术语，保持跨段一致；关闭可省 token' },
           el('input', { type: 'checkbox', checked: contextMode,
             onchange: (e) => { contextMode = e.target.checked; localStorage.setItem('ta.doc_ctx', contextMode ? '1' : '0'); } }),
           '跨段上下文（上一段原文/译文 + 文档术语表）'),
@@ -2034,7 +2032,7 @@
     const trajectory = el('div', { class: 'trajectory', id: 'trajectory' });
     const answer = el('div', { class: 'agent-answer', id: 'agent-answer' });
     const statusLine = el('div', { class: 'agent-status muted small', id: 'agent-status' },
-      t.result ? '上一次运行已完成。修改原文后可重新运行。' : '输入原文后点「开始智能翻译」，这里会逐步显示思考过程与最终译文。');
+      t.result ? '上一次运行已完成。修改原文后可重新运行。' : '输入原文后开始翻译；过程与译文显示在此处。');
 
     const runBtn = el('button', {
       id: 'run-agent', class: 'btn primary', disabled: t.busy,
@@ -2055,7 +2053,7 @@
     const windowCard = el('section', { class: 'card agent-window' },
       el('div', { class: 'card-head' },
         el('div', {}, el('h2', { class: 'card-title' }, '智能翻译'),
-          el('p', { class: 'card-sub' }, '一个窗口：输入原文，后台逐步检索/规划/起草/校订/守卫，最终译文直接写在下面。')),
+          el('p', { class: 'card-sub' }, '输入原文，查看检索、起草、校订与守卫过程。')),
         el('div', { class: 'row row-tight', style: 'min-height:30px;align-items:center' },
           el('button', {
             class: 'btn sm ghost', title: '清空当前原文/译文/过程，开始新的翻译会话',
@@ -2088,7 +2086,7 @@
       grip,
       el('div', { class: 'row row-tight', style: 'align-items:center;margin-top:10px;min-height:28px' },
         el('label', { class: 'inline-toggle' }, deepToggle, '深度思考（多轮自校订）'),
-        el('label', { class: 'inline-toggle', title: '翻译前先用原文语言把工单写得更礼貌清晰（加问候/谢谢、修错别字），意思和编号不变' }, polishToggle, '先润色原文'),
+        el('label', { class: 'inline-toggle', title: '先用原文语言润色：补礼貌用语、修错别字，意思与编号不变' }, polishToggle, '先润色原文'),
         polishStyleWrap,
         el('span', { class: 'spacer' })
       ),
@@ -2133,7 +2131,7 @@
     // 偏好收进翻译窗口内部：控件与顶栏同规格（24px、渐变底、自适应宽），mono 标签
     const prefs = el('details', { class: 'prefs', style: 'margin-top:12px' },
       el('summary', {}, '翻译偏好',
-        el('span', { class: 'prefs-hint' }, '人设 / 业务域 / 目标地区（禁词检测）——一般不用动，自动选择就能用'),
+        el('span', { class: 'prefs-hint' }, '人设、业务域、目标地区（可选）'),
         el('span', { class: 'prefs-chev' }, '▾')),
       el('div', { class: 'prefs-row' },
         el('label', { class: 'pref-field' }, el('span', { class: 'lbl' }, '人设'), personaSelect),
@@ -2155,13 +2153,13 @@
         () => domainSuggestions().map((d) => ({ value: d, label: '' })));
     }
     if (t.result) renderAgentResultInto(answer, t.result);
-    else answer.replaceChildren(el('p', { class: 'small muted', style: 'margin:0;padding:10px 2px' }, '译文会显示在这里（点“开始智能翻译”后生成）。'));
+    else answer.replaceChildren(el('p', { class: 'small muted', style: 'margin:0;padding:10px 2px' }, '译文将显示在这里。'));
     if (t.run && t.run.steps && t.run.steps.length) renderStepsInto(trajectory, t.run.steps);
-    else if (!t.run || !t.run.steps || !t.run.steps.length) trajectory.replaceChildren(el('p', { class: 'small muted', style: 'margin:0;padding:10px 2px' }, '思考过程与引用的知识会逐步显示在这里。'));
+    else if (!t.run || !t.run.steps || !t.run.steps.length) trajectory.replaceChildren(el('p', { class: 'small muted', style: 'margin:0;padding:10px 2px' }, '思考过程将显示在这里。'));
 
     if (!state.overview || state.overview.stats.terms === 0) {
       view.append(el('p', { class: 'small muted', style: 'margin:14px 4px 0' },
-        `当前范围 ${scopeLabel()} 还没有术语——点左侧「设置」进「学习」导入文档，或在「术语表」手工添加。`));
+        `当前范围还没有术语；可在「学习」导入或到「术语表」新增。`));
     }
   }
 
@@ -2499,7 +2497,7 @@
 
     const contentArea = el('textarea', {
       class: 'input', rows: 12,
-      placeholder: '粘贴技术文档、实施手册片段或客户群聊记录…\n\n支持的显式写法：\n成本中心 = Cost Center\n成本中心 → Cost Center\n成本中心（Cost Center）\n凭证不要翻译成 Certificate，应该翻译成 Voucher',
+      placeholder: '粘贴技术文档、实施手册片段或客户群聊记录…\n\n示例：\n成本中心 = Cost Center\n凭证不要翻译成 Certificate，应翻译成 Voucher',
       oninput: (e) => { l.content = e.target.value; },
     }, l.content);
 
@@ -2539,7 +2537,7 @@
       '（PDF / Word / Excel / PPT / txt / md / csv / html），或 ',
       el('button', { type: 'button', class: 'btn sm', onclick: () => fileInput.click() }, '选择文件'),
       el('button', { type: 'button', class: 'btn sm', onclick: () => folderInput.click() }, '选择文件夹批量学习'),
-      el('div', { class: 'small', style: 'margin-top:6px' }, '文件只在本机解析；上限可在「设置 → 按用途分配模型」下方调整；解析后的文本会填入下面的编辑框，可检查后再学习')
+      el('div', { class: 'small', style: 'margin-top:6px' }, '本机解析；解析结果可检查后再学习。')
     );
     ['dragenter', 'dragover'].forEach((name) => drop.addEventListener(name, (event) => {
       event.preventDefault(); drop.classList.add('drag');
@@ -2562,7 +2560,7 @@
       const supported = (name) => exts.some((ext) => name.toLowerCase().endsWith(ext));
       const picked = files.filter((file) => supported(file.name)).slice(0, 60);
       if (!picked.length) {
-        toast('这个文件夹里没有支持的文档（pdf / docx / xlsx / pptx / txt / md / csv / html…）', true);
+        toast('文件夹里没有支持的文档。', true);
         return;
       }
       l.busy = true;
@@ -2747,7 +2745,7 @@
         ` 来源：${report.title}`
       ),
       el('p', { class: 'small', style: 'margin:0' },
-        '学到的东西进入「术语表」和「纠错记忆」的待审核队列，启用后才参与翻译——工坊没有单独的「知识库」页：术语表 + 纠错记忆 + 人设 + 历史对话，合起来就是它的知识库。'),
+        '学习结果进入「术语表」与「纠错记忆」的待审核队列，启用后生效。'),
       stats,
     );
     if (report.notes.length) body.append(el('ul', { class: 'notes' }, report.notes.map((note) => el('li', {}, note))));
@@ -2805,7 +2803,7 @@
             el('button', { class: 'btn sm ghost', onclick: () => reviewItem('corrections', item.id, 'retired') }, '忽略'),
           )
         )))
-      )) : emptyBlock('没有待审核的纠错', '在翻译页对不满意的译文点“这译法不对…”，或在文档里写“不要翻译成…应该翻译成…”。');
+      )) : emptyBlock('没有待审核的纠错', '在翻译页点“这译法不对…”，或在文档里写“不要翻译成…应该翻译成…”。');
     }
     return el('section', { class: 'card' },
       el('div', { class: 'card-head' },
@@ -3087,11 +3085,11 @@
       renderView();
     }
     activeActions().replaceChildren(
-      el('button', { class: 'btn', 'data-distill': '1', title: 'AI 分析未归档纠错，提出全局规则建议（待你确认启用；读过的自动归档，不再重复喂 AI）', onclick: (e) => distillRules(e, false) }, 'AI 提炼'),
-      el('button', { class: 'btn ghost', 'data-distill': '1', title: '连已归档的历史纠错一起重读提炼（默认只读未归档的，省 token）', onclick: (e) => distillRules(e, true) }, 'AI 提炼（含归档）'),
-      el('button', { class: 'btn', title: '把源片段与译法都相同的重复纠错并成一条，拒绝译法合并', onclick: consolidate }, '合并重复'),
+      el('button', { class: 'btn', 'data-distill': '1', title: '分析未归档纠错并生成规则建议；读过的自动归档', onclick: (e) => distillRules(e, false) }, 'AI 提炼'),
+      el('button', { class: 'btn ghost', 'data-distill': '1', title: '连同已归档历史一起重读提炼', onclick: (e) => distillRules(e, true) }, 'AI 提炼（含归档）'),
+      el('button', { class: 'btn', title: '合并源片段与译法都相同的重复纠错', onclick: consolidate }, '合并重复'),
       el('button', { class: 'btn primary', onclick: () => openCorrectionModal() }, '新增纠错'),
-      el('button', { class: 'btn', title: '人工直接新增一条全局规则（源片段为 *，启用后每次翻译都注入），不必等 AI 提炼', onclick: () => openCorrectionModal(null, { source_span: '*', status: 'approved' }) }, '新增规则'),
+      el('button', { class: 'btn', title: '新增全局规则（源片段 *，启用后每次翻译注入）', onclick: () => openCorrectionModal(null, { source_span: '*', status: 'approved' }) }, '新增规则'),
     );
     async function distillRules(ev, includeArchived) {
       const btns = [...document.querySelectorAll('[data-distill]')];
@@ -3200,7 +3198,7 @@
         dupGroups
           ? el('span', { class: 'tag candidate' }, `重复 ${dupGroups} 组`)
           : el('span', { class: 'small muted' }, '无重复'),
-        el('span', { class: 'small muted', style: 'margin-left:auto' }, '待提炼的纠错不注入翻译；「AI 提炼」归纳成规则、你确认后才全局生效；读过的自动归档，与最近新增分开存放')),
+        el('span', { class: 'small muted', style: 'margin-left:auto' }, '待提炼纠错不注入；AI 提炼经确认后全局生效；读过的自动归档。')),
       rules.length ? el('div', { class: 'digest-rules' },
         activeRules.length ? el('div', {},
           el('p', { class: 'digest-rules-title' }, '生效规则（每次翻译都注入）'),
@@ -3221,8 +3219,8 @@
             el('button', { class: 'btn sm ghost', onclick: () => deleteItem('corrections', it.id) }, '删除'))))) : null) : null,
       el('details', { class: 'digest-archived' },
         el('summary', {}, archivedRaws.length
-          ? `历史归档 ${archivedRaws.length} 条（已提炼过的历史纠错，不再喂 AI；不出现在新增里）`
-          : '历史归档（暂无）：点「AI 提炼」后读过的纠错会自动归档到这里；手动点「停用」也会归档'),
+          ? `历史归档 ${archivedRaws.length} 条（已提炼的历史纠错，不重复喂 AI）`
+          : '历史归档（暂无）：AI 提炼读过的纠错会自动归档'),
         archivedRaws.length ? el('div', { class: 'row', style: 'margin:10px 0 6px;align-items:flex-end;gap:8px' },
           el('label', { class: 'field', style: 'flex:0 0 auto' }, el('span', { class: 'lbl' }, '清理范围'),
             el('select', { class: 'input pref-ctl', onchange: (e) => { purgeDays = Number(e.target.value); } },
@@ -3422,7 +3420,7 @@
           el('label', { class: 'field' }, el('span', { class: 'lbl' }, '名称（label）'), labelInput)),
         el('label', { class: 'field' }, el('span', { class: 'lbl' }, '场景要求（instruction，喂给模型）'), instructionInput),
         el('p', { class: 'small muted', style: 'margin:0' },
-          'id 用小写字母 / 数字 / 下划线；编号、错误码、菜单路径在任何场景都原样保留，不用写进要求。')),
+          'id 用小写字母、数字或下划线；编号、错误码、菜单路径默认原样保留。')),
       actions: [{
         label: '保存', class: 'primary',
         onClick: async () => {
@@ -3599,12 +3597,12 @@
       el('summary', {}, '怎么制作插件？（三种方式，不用写代码）'),
       el('div', { class: 'stack', style: 'margin-top:10px' },
         el('p', { class: 'small', style: 'margin:0' },
-          '① 点右上角「＋ 新建插件」：填名称和语言范围，术语每行一条「源 => 目标 | 业务域 | 别名」，人设每行一条「名称 | 语言对 | 系统提示词」，保存后自动创建插件文件夹，立即可启用。'),
+          '① 点「＋ 新建插件」：填写名称、语言范围、术语与人设，保存即启用。'),
         el('p', { class: 'small', style: 'margin:0' },
-          `② 手动放文件夹：在 ${root}/ 下新建一个文件夹，里面放一个 plugin.json（术语、人设都写在同一个文件里），可选 hooks.py 做提示词钩子。回到本页点「重新扫描」即可识别。`),
+          `② 或把插件文件夹放入 ${root}/（含 plugin.json，可选 hooks.py），点「重新扫描」识别。`),
         el('pre', {}, '{\n  \"id\": \"my-pack\",\n  \"name\": \"我的术语包\",\n  \"version\": \"0.1.0\",\n  \"description\": \"财务模块海外运维术语\",\n  \"brands\": [\"kingdee_cloud_star\"],\n  \"versions\": [\"v8\"],\n  \"source_langs\": [\"zh\"],\n  \"target_langs\": [\"en\"],\n  \"prompt\": \"补充给模型的领域说明（可选）\",\n  \"terms\": [\n    { \"source_term\": \"成本中心\", \"target_term\": \"Cost Center\", \"domain\": \"财务\" }\n  ],\n  \"personas\": [\n    { \"name\": \"海外运维顾问\", \"lang_pair\": \"zh-en\", \"system_prompt\": \"Write short, polite support replies.\" }\n  ]\n}'),
         el('p', { class: 'small', style: 'margin:0' },
-          '③ 在下方「插件市场」一键安装官方术语包 / 语向包。三种方式保存后都无需重启，即时生效。'),
+          '③ 或在下方插件市场一键安装官方术语包。'),
       ));
     activeView().replaceChildren(
       el('section', { class: 'card' },
@@ -3703,7 +3701,7 @@
     // Reference already-maintained personas: the plugin bundles them, but the
     // personas themselves stay editable in the persona library.
     const bannedText = el('textarea', { class: 'input', rows: 4,
-      placeholder: '每行一个禁词：词 | 国家(* 为所有地区) | 说明\n例如：guys | * | 客户沟通避免过度口语',
+      placeholder: '每行一个禁词：词 | 国家（* 为所有地区）| 说明\n例如：guys | * | 客户沟通避免过度口语',
     }, (d.banned || []).map((b) => `${b.word} | ${b.country || '*'} | ${b.note || ''}`).join('\n'));
 
     const refs = new Set((d.persona_refs || []).map(String));
@@ -3736,9 +3734,9 @@
       ),
       el('label', { class: 'field' }, el('span', { class: 'lbl' }, '提示词补充（追加到系统提示词）'), fields.prompt),
       el('label', { class: 'field' }, el('span', { class: 'lbl' }, '术语（每行一条：源 => 目标 | 域 | 别名）'), termsText),
-      el('label', { class: 'field' }, el('span', { class: 'lbl' }, '引用已维护的人设（勾选即随插件打包；人设本身仍在「人设」页维护）'), personaPicker),
-      el('label', { class: 'field' }, el('span', { class: 'lbl' }, '插件自带人设（每行：名称 | 语言对 | 系统提示词，适合打包分享）'), personasText),
-      el('label', { class: 'field' }, el('span', { class: 'lbl' }, '地区禁词（每行：词 | 国家 | 说明；翻译结果命中会在守卫里警告）'), bannedText),
+      el('label', { class: 'field' }, el('span', { class: 'lbl' }, '引用已维护的人设（随插件打包）'), personaPicker),
+      el('label', { class: 'field' }, el('span', { class: 'lbl' }, '插件自带人设（每行：名称 | 语言对 | 系统提示词）'), personasText),
+      el('label', { class: 'field' }, el('span', { class: 'lbl' }, '地区禁词（每行：词 | 国家 | 说明）'), bannedText),
       el('p', { class: 'small muted', style: 'margin:0' }, '保存后立即生效，不需要重启。'),
     );
     openModal({
@@ -3852,7 +3850,7 @@
       card.replaceChildren(
         el('div', { class: 'card-head' },
           el('div', {}, el('h2', { class: 'card-title' }, '我的模型'),
-            el('p', { class: 'card-sub' }, '可以保存多个模型（本地/云端），在翻译页顶部下拉即可切换当前模型。')),
+            el('p', { class: 'card-sub' }, '保存多个模型（本地/云端），在翻译页顶部切换。')),
           el('button', { class: 'btn primary sm', onclick: () => openModelEditor(null, reload) }, '＋ 添加模型')),
         rows
       );
@@ -3911,7 +3909,7 @@
         el('label', { class: 'field' }, el('span', { class: 'lbl' }, '专用语言对'), fields.lang_pairs),
         el('label', { class: 'field' }, el('span', { class: 'lbl' }, '专用业务域'), fields.domains),
       ),
-      el('p', { class: 'small muted', style: 'margin:0' }, '填了「专用语言对/业务域」后，这个小模型只接匹配的请求，其他请求仍走当前模型或自动路由。保存后可在翻译页顶部切换。')
+      el('p', { class: 'small muted', style: 'margin:0' }, '仅匹配指定语言对/业务域的请求使用该模型。')
     );
     openModal({
       size: 'wide',
@@ -4137,7 +4135,7 @@
     const taskCard = el('section', { class: 'card' },
       el('div', { class: 'card-head' }, el('div', {},
         el('h2', { class: 'card-title' }, '按用途分配模型'),
-        el('p', { class: 'card-sub' }, '借鉴任务分工的思路：初稿、深度校订、学习抽取、人设提炼可以各自指定模型与超时。例如本机小模型跑初稿、云端强模型跑校订和提炼；慢任务单独调大超时，不再拖累整条流水线。'))),
+        el('p', { class: 'card-sub' }, '初稿、校订、学习抽取、人设提炼可分别指定模型与超时。'))),
       el('div', { class: 'stack' },
         ...taskRows,
         el('div', { class: 'row' },
@@ -4216,9 +4214,9 @@
     const knowledgeCard = el('section', { class: 'card' },
       el('div', { class: 'card-head' }, el('div', {},
         el('h2', { class: 'card-title' }, '知识检索与投喂'),
-        el('p', { class: 'card-sub' }, '翻译时程序先筛知识再喂模型：词面用 Aho-Corasick 索引精确命中，语义检索（可选）用 embedding 召回改写/近义工单；两者都只取相关的一小撮，按打分截断并受提示词预算约束，超长原文自动分段逐段检索。'))),
+        el('p', { class: 'card-sub' }, '先筛后喂：词面精确命中 + 可选语义召回，按打分截断并受预算约束。'))),
       el('div', { class: 'stack' },
-        el('label', { class: 'check' }, embEnabled, el('span', {}, '启用语义检索（embedding）——不启用也能翻译，自动回退词面检索')),
+        el('label', { class: 'check' }, embEnabled, el('span', {}, '启用语义检索（可选，失败自动回退词面）')),
         el('div', { class: 'row' },
           el('label', { class: 'field', style: 'flex:2 1 260px' }, el('span', { class: 'lbl' }, 'Embedding Base URL（OpenAI 兼容 /v1）'), embUrl),
           el('label', { class: 'field' }, el('span', { class: 'lbl' }, '模型名'), embModel)),
@@ -4227,7 +4225,7 @@
           el('label', { class: 'field' }, el('span', { class: 'lbl' }, '超时（秒）'), embTimeout),
           el('label', { class: 'field' }, el('span', { class: 'lbl' }, '批量条数'), embBatch)),
         el('p', { class: 'small muted', style: 'margin:0' },
-          '本地小模型推荐：llama.cpp / Ollama 加载 bge-small-zh（约 100 MB）或 bge-base-zh（约 200 MB）起 /v1/embeddings 服务；云端可填 SiliconFlow BGE-M3 等。'),
+          '本地可用 llama.cpp / Ollama 加载 bge-small-zh / bge-base-zh；云端可填 SiliconFlow BGE-M3。'),
         el('div', { class: 'row row-tight', style: 'align-items:center' }, embTestBtn, embTestResult),
         el('div', { class: 'row row-tight', style: 'align-items:center' }, reindexBtn, reindexResult,
           el('span', { class: 'small muted' }, countsText)),
@@ -4247,10 +4245,10 @@
     const polishCard = el('section', { class: 'card' },
       el('div', { class: 'card-head' }, el('div', {},
         el('h2', { class: 'card-title' }, '润色场景（先润色原文）'),
-        el('p', { class: 'card-sub' }, '翻译页勾选「先润色原文」后，按场景要求先把原文写得更得体：15 个内置场景（邮件 / 工作聊天 / 私聊 / 群聊 / 公告通知 / 工单回复 / 客诉致歉 / 故障公告 / 会议纪要 / 发版说明 / FAQ / 操作指引 / 即时快答 / 正式函件 / 培训材料）加自定义场景，全部在独立页面里新建、编辑、复制、删除和设为默认。'))),
+        el('p', { class: 'card-sub' }, '按场景要求润色原文；内置 15 个场景，支持自定义。'))),
       el('div', { class: 'row row-tight', style: 'align-items:center' },
         el('a', { class: 'btn sm primary', href: '#/polish' }, '打开「润色场景」管理页'),
-        el('span', { class: 'small muted' }, '编号 / 错误码 / 菜单路径任何场景都原样保留；翻译页未选场景时用默认场景。')));
+        el('span', { class: 'small muted' }, '编号、错误码、菜单路径始终原样保留；未选场景时使用默认。')));
 
     const themeSelect = el('select', { class: 'input', id: 'theme-select', onchange: (e) => applyTheme(e.target.value) },
       ...THEME_GROUPS.map((g) => el('optgroup', { label: g.label },
@@ -4258,7 +4256,7 @@
     const appearanceCard = el('section', { class: 'card' },
       el('div', { class: 'card-head' }, el('div', {},
         el('h2', { class: 'card-title' }, '外观与主题'),
-        el('p', { class: 'card-sub' }, '18 套现成配色（浅色 / 深色 / 高端 / 国色）＋自定义四色，即时切换；选择只存本机浏览器。也可点左下角「🎨 主题」快速换。'))),
+        el('p', { class: 'card-sub' }, '18 套配色 + 自定义四色，仅存本机浏览器。'))),
       el('div', { class: 'stack' },
         el('div', { class: 'row', style: 'align-items:center' },
           el('label', { class: 'field', style: 'flex:0 0 260px' }, el('span', { class: 'lbl' }, '主题'), themeSelect),
@@ -4274,7 +4272,7 @@
             el('span', { class: 'lbl' }, label),
             el('select', { class: 'input', id: `font-${key}`, onchange: (e) => applyFonts({ ...fontPrefs(), [key]: e.target.value }) },
               ...PANE_FONT_OPTIONS.map(([v, l]) => el('option', { value: v, selected: v === fontPrefs()[key] }, l))))),
-          el('span', { class: 'small muted', style: 'align-self:center' }, '「自动」跟随翻译页语言对；越南语用拉丁字母走「拉丁」；即时预览，只存本机浏览器'))));
+          el('span', { class: 'small muted', style: 'align-self:center' }, '「自动」跟随翻译页语言对；即时预览，只存本机。'))));
 
     // ---- 产品与分类（品牌/版本/业务域，供主页工作范围与术语隔离用）----
     const productList = el('div', { class: 'stack', style: 'gap:8px' });
@@ -4320,7 +4318,7 @@
     const productsCard = el('section', { class: 'card' },
       el('div', { class: 'card-head' }, el('div', {},
         el('h2', { class: 'card-title' }, '产品与分类'),
-        el('p', { class: 'card-sub' }, '自定义要翻译的产品线：每个产品有自己的版本与业务域分类。主页左上角「当前工作范围」会列出这些产品/版本，术语表、纠错记忆、人设都按产品隔离；业务域输入框也会提示该产品的分类。'))),
+        el('p', { class: 'card-sub' }, '产品线定义版本与业务域；术语、纠错、人设按产品隔离。'))),
       el('div', { class: 'stack' },
         productList,
         el('div', { class: 'row row-tight', style: 'align-items:center' }, addProductBtn,
@@ -4373,7 +4371,7 @@
     const projectsCard = el('section', { class: 'card' },
       el('div', { class: 'card-head' }, el('div', {},
         el('h2', { class: 'card-title' }, '项目'),
-        el('p', { class: 'card-sub' }, '项目用于不同客户/实施项目的叫法差异；术语、纠错、人设、学习都可绑定到项目，翻译时项目词条优先于通用词条。'))),
+        el('p', { class: 'card-sub' }, '项目用于客户/实施差异；项目词条优先于通用词条。'))),
       el('div', { class: 'stack' },
         projectCfgList,
         el('div', { class: 'row row-tight', style: 'align-items:center' }, addProjectBtn,
@@ -4417,7 +4415,7 @@
     const prefsCard = el('section', { class: 'card' },
       el('div', { class: 'card-head' }, el('div', {},
         el('h2', { class: 'card-title' }, '翻译默认'),
-        el('p', { class: 'card-sub' }, '翻译页打开时的默认值：语言对、业务域、人设、目标地区（禁词检测）、深度思考、先润色原文。存在本机；翻译页里可临时改，不影响这里。'))),
+        el('p', { class: 'card-sub' }, '翻译页默认值；存在本机，翻译页内可临时修改。'))),
       el('div', { class: 'stack' },
         el('div', { class: 'row' },
           el('label', { class: 'field', style: 'flex:1 1 160px' }, el('span', { class: 'lbl' }, '默认源语言'), pref.src),
@@ -4443,7 +4441,7 @@
       projectsCard,
       el('section', { class: 'card' },
         el('div', { class: 'card-head' }, el('div', {}, el('h2', { class: 'card-title' }, '推理后端'),
-          el('p', { class: 'card-sub' }, '所有引擎都走 OpenAI 兼容协议：Ollama 默认 http://localhost:11434/v1，llama.cpp server 默认 http://localhost:8080/v1，vLLM 默认 http://localhost:8000/v1。'))),
+          el('p', { class: 'card-sub' }, 'OpenAI 兼容协议：Ollama / llama.cpp / vLLM 或云端 API。'))),
         el('div', { class: 'stack' },
           el('label', { class: 'field' }, el('span', { class: 'lbl' }, '后端类型'), fields.backend),
           el('div', { class: 'preset-row' }, el('span', { class: 'small muted', style: 'align-self:center' }, '快速填入：'), presets),
@@ -4458,13 +4456,13 @@
           ),
           el('div', { class: 'row row-tight', style: 'align-items:center' }, testBtn, testResult),
           el('p', { class: 'small muted', style: 'margin:0' },
-            'Windows 推荐 Ollama 或 llama.cpp；需要 vLLM 高并发时在 Linux/WSL2 上部署。换引擎只改这里的地址与模型名。'),
+            'Windows 推荐 Ollama 或 llama.cpp；高并发可用 vLLM。'),
         )
       ),
       el('section', { class: 'card' },
         el('div', { class: 'card-head' },
           el('div', {}, el('h2', { class: 'card-title' }, '端点状态'),
-            el('p', { class: 'card-sub' }, '自动探测结果，启动本地模型后可点刷新重新探测')),
+            el('p', { class: 'card-sub' }, '本地端点自动探测结果')),
           el('button', {
             class: 'btn sm', onclick: async () => {
               statusBox.textContent = '正在重新探测…';
@@ -4477,7 +4475,7 @@
       ),
       el('section', { class: 'card' },
         el('div', { class: 'card-head' }, el('div', {}, el('h2', { class: 'card-title' }, '云端备用端点'),
-          el('p', { class: 'card-sub' }, '自动模式找不到本机模型时走这里；深度校订也可指定走云端强模型。'))),
+          el('p', { class: 'card-sub' }, '自动模式下本机不可用时的备用端点。'))),
         el('div', { class: 'stack' },
           el('div', { class: 'row' },
             el('label', { class: 'field', style: 'flex:2 1 260px' }, el('span', { class: 'lbl' }, '云端 Base URL'), fields.cloud_base_url),
@@ -4488,7 +4486,7 @@
       ),
       el('section', { class: 'card' },
         el('div', { class: 'card-head' }, el('div', {}, el('h2', { class: 'card-title' }, '智能路由'),
-          el('p', { class: 'card-sub' }, '本地快、云端强：可让初稿走本机、校订走云端；任一端点失败自动切换。'))),
+          el('p', { class: 'card-sub' }, '初稿走本机、校订走云端；端点失败自动切换。'))),
         el('div', { class: 'stack' },
           el('label', { class: 'field' }, el('span', { class: 'lbl' }, '路由模式'), routeMode),
           el('div', { class: 'row' },
@@ -4500,7 +4498,7 @@
       ),
       el('section', { class: 'card' },
         el('div', { class: 'card-head' }, el('div', {}, el('h2', { class: 'card-title' }, '工作范围与质量阈值'),
-          el('p', { class: 'card-sub' }, '默认品牌/版本用于新会话；质量阈值用于启发式守卫的长度比检查。'))),
+          el('p', { class: 'card-sub' }, '默认品牌/版本用于新会话；质量阈值用于长度比检查。'))),
         el('div', { class: 'stack' },
           el('div', { class: 'row' },
             el('label', { class: 'field' }, el('span', { class: 'lbl' }, '默认品牌'), defaultBrand),
@@ -4521,7 +4519,7 @@
           el('dt', {}, '数据库'), el('dd', { class: 'mono small' }, `${payload.data_dir}/atelier.db`),
           el('dt', {}, '配置'), el('dd', { class: 'mono small' }, `${payload.data_dir}/config.json`),
         ),
-        el('p', { class: 'small muted', style: 'margin:10px 0 0' }, '备份整个 data/ 目录即可迁移术语、纠错记忆、人设和设置；不要把它提交到公开仓库。'),
+        el('p', { class: 'small muted', style: 'margin:10px 0 0' }, '备份 data/ 目录即可迁移术语、纠错、人设与设置。'),
       )
     );
   }
