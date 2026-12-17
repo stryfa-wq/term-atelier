@@ -1,0 +1,12 @@
+{
+  "name": "术语工坊 Term Atelier",
+  "short_name": "术语工坊",
+  "description": "本地 ERP 翻译工作台",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f7f4ee",
+  "theme_color": "#1f5c55",
+  "icons": [
+    { "src": "/static/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}

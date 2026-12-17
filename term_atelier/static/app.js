@@ -272,9 +272,20 @@
   function applyZen() {
     document.body.classList.toggle('zen', localStorage.getItem('ta.zen') === '1');
   }
+  let zenRequestedFs = false;
   function toggleZen() {
-    localStorage.setItem('ta.zen', document.body.classList.contains('zen') ? '0' : '1');
+    const enter = !document.body.classList.contains('zen');
+    localStorage.setItem('ta.zen', enter ? '1' : '0');
     applyZen();
+    // 地址栏网页 JS 管不了，但全屏 API 能把它藏掉：进精简顺带全屏，退出精简还原。
+    // （更彻底的办法：浏览器地址栏旁「安装应用」，装成独立窗口，天生没有地址栏。）
+    if (enter && !document.fullscreenElement) {
+      const req = document.documentElement.requestFullscreen?.();
+      if (req) req.then(() => { zenRequestedFs = true; }).catch(() => {});
+    } else if (!enter && zenRequestedFs && document.fullscreenElement) {
+      zenRequestedFs = false;
+      document.exitFullscreen?.().catch(() => {});
+    }
     renderView();
   }
   const zenToggle = $('#zen-toggle');
