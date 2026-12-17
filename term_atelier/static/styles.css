@@ -188,8 +188,6 @@ details.prefs[open] > summary { border-bottom: 1px dashed var(--line); }
 .prefs-row { display: flex; gap: 14px; flex-wrap: wrap; align-items: flex-end; padding: 12px; }
 .pref-field { display: flex; flex-direction: column; gap: 5px; }
 .pref-field .lbl { font-family: var(--mono); font-size: 10px; letter-spacing: .14em; color: var(--ink-3); }
-.pref-ctl { height: 24px; padding: 0 8px; font-size: 12px; font-weight: 400; border-radius: 6px;
-  background: linear-gradient(180deg, var(--card), var(--paper-2)); }
 /* 纠错记忆提炼摘要：统计行 + 最近纠错流水 */
 .corr-digest .digest-stats { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .digest-num { font-family: var(--mono); font-size: 12px; color: var(--ink-2); letter-spacing: .06em; }
@@ -349,6 +347,16 @@ label.field > span.lbl { font-family: var(--mono); font-size: 10.5px; letter-spa
 textarea.input { resize: vertical; min-height: 96px; line-height: 1.65; }
 .input:focus { outline: none; border-color: var(--teal); box-shadow: 0 0 0 3px color-mix(in srgb, var(--teal) 16%, transparent); }
 .input::placeholder { color: var(--ink-3); }
+/* 统一小控件规格（24px/12px/400/渐变跟主题）：select.input 优先级 (0,1,1)，必须同级且靠后才压得过 */
+select.pref-ctl, input.pref-ctl { height: 24px; padding: 0 8px; font-size: 12px; font-weight: 400;
+  border-radius: 6px; background: linear-gradient(180deg, var(--card), var(--paper-2)); color: var(--ink);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--ink) 7%, transparent);
+  transition: border-color .15s, box-shadow .15s; }
+select.pref-ctl option { font-weight: 400; font-size: 12px; }
+select.pref-ctl:hover, input.pref-ctl:hover { border-color: color-mix(in srgb, var(--teal) 55%, var(--line-2));
+  box-shadow: 0 2px 6px color-mix(in srgb, var(--ink) 10%, transparent); }
+select.pref-ctl:focus, input.pref-ctl:focus { border-color: var(--teal);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--teal) 16%, transparent); }
 .row { display: flex; gap: 12px; flex-wrap: wrap; }
 .row > * { flex: 1 1 140px; }
 .row-tight > * { flex: 0 0 auto; }

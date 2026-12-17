@@ -12,6 +12,18 @@
     ['th', 'ไทย', '泰国'],             ['id', 'Bahasa Indonesia', '印度尼西亚'],
     ['tr', 'Türkçe', '土耳其'],        ['nl', 'Nederlands', '荷兰 / 比利时'],
   ];
+  // ISO 国家代码 → 中文名：地区下拉显示「美国 · US」而不是光秃秃的代码
+  const COUNTRY_NAMES = {
+    US: '美国', GB: '英国', AU: '澳大利亚', CA: '加拿大', NZ: '新西兰', IN: '印度',
+    SG: '新加坡', MY: '马来西亚', TH: '泰国', VN: '越南', ID: '印度尼西亚', PH: '菲律宾',
+    JP: '日本', KR: '韩国', TW: '中国台湾', HK: '中国香港', MO: '中国澳门',
+    DE: '德国', AT: '奥地利', CH: '瑞士', FR: '法国', BE: '比利时', ES: '西班牙',
+    MX: '墨西哥', AR: '阿根廷', CO: '哥伦比亚', CL: '智利', PE: '秘鲁', BR: '巴西',
+    IT: '意大利', NL: '荷兰', PT: '葡萄牙', SE: '瑞典', PL: '波兰', RU: '俄罗斯',
+    TR: '土耳其', AE: '阿联酋', SA: '沙特阿拉伯', EG: '埃及', ZA: '南非', IL: '以色列',
+    PK: '巴基斯坦', BD: '孟加拉国', NG: '尼日利亚', KE: '肯尼亚', UA: '乌克兰',
+  };
+  const countryLabel = (code) => (COUNTRY_NAMES[code] ? `${COUNTRY_NAMES[code]} · ${code}` : code);
   const REGISTERS = [['formal', '正式'], ['technical', '技术文档'], ['casual', '口语/客服']];
   const STATUS_LABEL = { candidate: '待审核', approved: '已启用', retired: '已停用' };
   const GUARD_LABEL = { clean: '通过', rewritten: '已改写', degraded: '需人工确认' };
@@ -1460,11 +1472,11 @@
       const pluginList = await api('/api/plugins');
       const set = new Set();
       (pluginList.plugins || []).forEach((pl) => (pl.countries || []).forEach((c) => set.add(c)));
-      countryOptions = Array.from(set).sort();
+      countryOptions = Array.from(set).sort((a, b) => (COUNTRY_NAMES[a] || a).localeCompare(COUNTRY_NAMES[b] || b, 'zh'));
     } catch (_) { /* optional */ }
     const countrySelect = el('select', { class: 'input pref-ctl', onchange: (e) => { t.country = e.target.value; } },
       el('option', { value: '', selected: !t.country }, '自动（不限定地区）'),
-      countryOptions.map((c) => el('option', { value: c, selected: c === t.country }, c)));
+      countryOptions.map((c) => el('option', { value: c, selected: c === t.country }, countryLabel(c))));
 
     // 偏好收进翻译窗口内部：控件与顶栏同规格（24px、渐变底、自适应宽），mono 标签
     const prefs = el('details', { class: 'prefs', style: 'margin-top:12px' },
@@ -3545,13 +3557,13 @@
 
     // ---- 翻译默认：翻译页打开时的默认值，存本机（ta.pref_*）----
     const pref = {
-      src: el('select', { class: 'input' }, langOptions(state.translate.source)),
-      dst: el('select', { class: 'input' }, langOptions(state.translate.target)),
-      domain: el('input', { class: 'input', value: state.translate.domain, placeholder: '留空 = 自动' }),
-      persona: el('select', { class: 'input' },
+      src: el('select', { class: 'input pref-ctl' }, langOptions(state.translate.source)),
+      dst: el('select', { class: 'input pref-ctl' }, langOptions(state.translate.target)),
+      domain: el('input', { class: 'input pref-ctl', value: state.translate.domain, placeholder: '留空 = 自动' }),
+      persona: el('select', { class: 'input pref-ctl' },
         el('option', { value: '', selected: !state.translate.persona }, '自动选择'),
         state.personas.map((p) => el('option', { value: p.id, selected: p.id === state.translate.persona }, p.name))),
-      country: el('select', { class: 'input' }, el('option', { value: '', selected: !state.translate.country }, '自动（不限定地区）')),
+      country: el('select', { class: 'input pref-ctl' }, el('option', { value: '', selected: !state.translate.country }, '自动（不限定地区）')),
       deep: el('input', { type: 'checkbox', checked: state.translate.deep !== false }),
       polish: el('input', { type: 'checkbox', checked: !!state.translate.polish }),
     };
@@ -3559,7 +3571,8 @@
       const pluginList = await api('/api/plugins');
       const set = new Set();
       (pluginList.plugins || []).forEach((pl) => (pl.countries || []).forEach((c) => set.add(c)));
-      [...set].forEach((c) => pref.country.append(el('option', { value: c, selected: c === state.translate.country }, c)));
+      [...set].sort((a, b) => (COUNTRY_NAMES[a] || a).localeCompare(COUNTRY_NAMES[b] || b, 'zh'))
+        .forEach((c) => pref.country.append(el('option', { value: c, selected: c === state.translate.country }, countryLabel(c))));
     } catch (_) { /* 插件列表拿不到就不给地区选项 */ }
     const savePrefsBtn = el('button', { class: 'btn primary', onclick: () => {
       localStorage.setItem('ta.pref_src', pref.src.value);
