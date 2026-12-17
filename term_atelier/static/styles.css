@@ -138,13 +138,13 @@ body.rail-folded .nav a, body.rail-folded .nav-drawer-btn {
 body.rail-folded .nav .nav-idx { font-size: 12px; }
 body.rail-folded .backend-pill { font-size: 0; gap: 0; padding: 5px; }
 body.rail-folded .rail-foot { align-items: center; }
-/* 精简模式：侧栏与页头整体隐藏，顶栏折成摘要（JS 强制），右上角浮出退出钮 */
+/* 精简模式：侧栏与页头整体隐藏，顶栏折成摘要（JS 强制），退出钮嵌在顶栏行最右端 */
 body.zen .app { grid-template-columns: 1fr; }
 body.zen .rail { display: none; }
 body.zen .page-head { display: none; }
 body.zen .stage { padding-top: 16px; }
 body.zen .ta-fold-btn { display: none; }
-#zen-exit { position: fixed; top: 12px; right: 16px; z-index: 90; display: none; }
+#zen-exit { display: none; }
 body.zen #zen-exit { display: inline-flex; }
 .zen-toggle { right: 42px; }
 body.rail-folded .zen-toggle { display: none; }

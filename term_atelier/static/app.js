@@ -1334,6 +1334,11 @@
     windowCard.append(prefs);
 
     view.replaceChildren(windowCard);
+    // 退出精简按钮嵌进顶栏行最右端（用模块级引用，视图重建后重新挂载）
+    if (zenExit) {
+      const tl = windowCard.querySelector('.agent-topline');
+      if (tl) tl.append(zenExit);
+    }
     if (t.result) renderAgentResultInto(answer, t.result);
     if (t.run && t.run.steps && t.run.steps.length) renderStepsInto(trajectory, t.run.steps);
 
