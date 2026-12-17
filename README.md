@@ -147,6 +147,11 @@ Windows 推荐 Ollama 或 llama.cpp；需要 vLLM 高并发时在 Linux / WSL2 �
 - **地区禁词**：翻译页「翻译偏好」里选目标国家（US/DE/JP/ES…，来自已启用语言包的地区配置）。插件 `plugin.json` 可声明 `"banned": [{"word": "guys", "country": "US", "note": "…"}]`，译文命中禁词时守卫给出警告并注明地区与原因；插件编辑界面可直接维护（每行 `词 | 国家 | 说明`）。
 - **场景人设**：内置新增「正式支持邮件」（zh-en 默认自动选中，结构完整、无缩写）与「客服群聊口语」（亲切短句、自然缩写），也可在插件里自带人设打包分享。
 
+## 快捷启动与 Windows exe
+
+- **双击启动**：Windows 双击 `start.bat`（或 `start.ps1`），Linux/macOS 运行 `./start.sh`——首次自动建虚拟环境、装依赖，然后起服务并自动打开浏览器 `http://127.0.0.1:8765`；关掉窗口即停止。
+- **Windows 单文件 exe**：在 Windows 上运行 `build_exe.ps1`（内部用 PyInstaller），产出 `dist\TermAtelier.exe`。便携用法：新建文件夹放入 `TermAtelier.exe` + `plugins\`（可选）+ `data\`（可选，放已有数据），双击即用——整个工作台连数据可以拷 U 盘带走。exe 需要 Windows 上构建（PyInstaller 不能跨平台交叉编译）。
+
 ## 主题、字体与产品
 
 - **18 套主题 + 自定义**：设置页「外观与主题」一键切换（浅色/深色/高端/国色，配色移植自 astock-platform），自定义四色即时预览；卡片顶边、表头、焦点光圈、左侧栏底色全部随主题走，卡片与表头按主题强调色轮换出彩色。
