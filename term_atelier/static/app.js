@@ -199,6 +199,17 @@
   }
 
   // 业务域建议：当前项目有自己的分类就用项目的，否则用产品的。
+  // 翻译偏好统一存本机：翻译页偏好区、小窗、设置页共用同一份 ta.pref_*，改一处处处复用
+  function savePref(patch) {
+    const keys = { source: 'ta.pref_src', target: 'ta.pref_dst', domain: 'ta.pref_domain',
+      persona: 'ta.pref_persona', country: 'ta.pref_country' };
+    for (const [k, v] of Object.entries(patch)) {
+      if (keys[k]) localStorage.setItem(keys[k], String(v ?? ''));
+      else if (k === 'deep') localStorage.setItem('ta.pref_deep', v ? '1' : '0');
+      else if (k === 'polish') localStorage.setItem('ta.pref_polish', v ? '1' : '0');
+    }
+  }
+
   function domainSuggestions() {
     const proj = (state.overview?.projects || []).find((p) => p.id === state.project);
     if (proj && (proj.domains || []).length) return proj.domains;
@@ -341,7 +352,7 @@
     const pair = el('span', { class: 'mini-pair' }, `${t.source} → ${t.target}`);
     const srcSel = el('select', { class: 'mini-sel' }, langOptions(t.source));
     const dstSel = el('select', { class: 'mini-sel' }, langOptions(t.target));
-    const syncPair = () => { t.source = srcSel.value; t.target = dstSel.value; pair.textContent = `${t.source} → ${t.target}`; };
+    const syncPair = () => { t.source = srcSel.value; t.target = dstSel.value; pair.textContent = `${t.source} → ${t.target}`; savePref({ source: t.source, target: t.target }); };
     srcSel.addEventListener('change', syncPair);
     dstSel.addEventListener('change', syncPair);
     const ta = el('textarea', { class: 'mini-in', placeholder: '粘贴要翻译的内容…（Ctrl+Enter 翻译）' });
@@ -1244,11 +1255,11 @@
     const view = activeView();
     await refreshModels();
 
-    const sourceSelect = el('select', { onchange: (e) => { t.source = e.target.value; refreshModelTag(); updatePaneFonts(); } }, langOptions(t.source));
-    const targetSelect = el('select', { onchange: (e) => { t.target = e.target.value; refreshModelTag(); updatePaneFonts(); } }, langOptions(t.target));
+    const sourceSelect = el('select', { onchange: (e) => { t.source = e.target.value; refreshModelTag(); updatePaneFonts(); savePref({ source: t.source }); } }, langOptions(t.source));
+    const targetSelect = el('select', { onchange: (e) => { t.target = e.target.value; refreshModelTag(); updatePaneFonts(); savePref({ target: t.target }); } }, langOptions(t.target));
     autosizeSelect(sourceSelect);
     autosizeSelect(targetSelect);
-    const personaSelect = el('select', { class: 'input pref-ctl', onchange: (e) => { t.persona = e.target.value; } },
+    const personaSelect = el('select', { class: 'input pref-ctl', onchange: (e) => { t.persona = e.target.value; savePref({ persona: t.persona }); } },
       el('option', { value: '' }, '自动选择（按品牌/版本/语言对匹配）'),
       state.personas.map((persona) => el('option', {
         value: persona.id, selected: persona.id === t.persona,
@@ -1451,7 +1462,7 @@
       applyFold();
     }
     applyFold();
-    const deepToggle = el('input', { type: 'checkbox', checked: t.deep !== false, onchange: (e) => { t.deep = e.target.checked; } });
+    const deepToggle = el('input', { type: 'checkbox', checked: t.deep !== false, onchange: (e) => { t.deep = e.target.checked; savePref({ deep: t.deep }); } });
     const polishStyleSelect = el('select', { class: 'input', style: 'height:28px;padding:3px 8px;font-size:12.5px;width:auto;max-width:150px',
       onchange: (e) => { t.polish_style = e.target.value; } },
       el('option', { value: '', selected: !t.polish_style }, '默认（见设置）'),
@@ -1462,7 +1473,7 @@
     const polishStyleWrap = el('label', { class: 'inline-toggle', style: t.polish ? '' : 'display:none' },
       polishStyleSelect, el('span', { class: 'small muted' }, '润色场景'));
     const polishToggle = el('input', { type: 'checkbox', checked: !!t.polish,
-      onchange: (e) => { t.polish = e.target.checked; polishStyleWrap.style.display = t.polish ? '' : 'none'; } });
+      onchange: (e) => { t.polish = e.target.checked; polishStyleWrap.style.display = t.polish ? '' : 'none'; savePref({ polish: t.polish }); } });
 
     const trajectory = el('div', { class: 'trajectory', id: 'trajectory' });
     const answer = el('div', { class: 'agent-answer', id: 'agent-answer' });
@@ -1493,6 +1504,7 @@
           el('button', {
             class: 'btn sm ghost', title: '交换语言', onclick: () => {
               const tmp = t.source; t.source = t.target; t.target = tmp;
+              savePref({ source: t.source, target: t.target });
               t.result = null; updatePaneFonts(); renderView();
             },
           }, '⇄ 交换语言')
@@ -1548,7 +1560,7 @@
       (pluginList.plugins || []).forEach((pl) => (pl.countries || []).forEach((c) => set.add(c)));
       countryOptions = Array.from(set).sort((a, b) => (COUNTRY_NAMES[a] || a).localeCompare(COUNTRY_NAMES[b] || b, 'zh'));
     } catch (_) { /* optional */ }
-    const countrySelect = el('select', { class: 'input pref-ctl', onchange: (e) => { t.country = e.target.value; } },
+    const countrySelect = el('select', { class: 'input pref-ctl', onchange: (e) => { t.country = e.target.value; savePref({ country: t.country }); } },
       el('option', { value: '', selected: !t.country }, '自动（不限定地区）'),
       countryOptions.map((c) => el('option', { value: c, selected: c === t.country }, countryLabel(c))));
 
@@ -1561,7 +1573,7 @@
         el('label', { class: 'pref-field' }, el('span', { class: 'lbl' }, '人设'), personaSelect),
         el('label', { class: 'pref-field' }, el('span', { class: 'lbl' }, '业务域（可选）'),
           el('input', { class: 'input pref-ctl', style: 'width:180px', placeholder: '如 财务 / 供应链 / 平台', value: t.domain,
-            oninput: (e) => { t.domain = e.target.value; refreshModelTag(); } })),
+            oninput: (e) => { t.domain = e.target.value; refreshModelTag(); savePref({ domain: t.domain }); } })),
         el('label', { class: 'pref-field' }, el('span', { class: 'lbl' }, '目标地区（禁词）'), countrySelect)
       )
     );
