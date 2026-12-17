@@ -87,6 +87,7 @@
     paste: ['M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2', 'M9 2h6v4H9z'],
     exitZen: ['M4 14h6v6', 'M20 10h-6V4', 'M14 10L21 3', 'M3 21l7-7'],
     enterZen: ['M15 3h6v6', 'M9 21H3v-6', 'M21 3l-7 7', 'M3 21l7-7'],
+    pip: ['M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z', 'M8 21h13', 'M16 3v4', 'M21 7h-5'],
   };
   // select 宽度自适应当前选中项文字：原生 select 按最长选项占宽，选中短项会留大片空白。
   function autosizeSelect(select, extra = 22) {
@@ -290,18 +291,97 @@
   }
   const zenToggle = $('#zen-toggle');
   if (zenToggle) zenToggle.addEventListener('click', toggleZen);
-  const zenExit = $('#zen-exit');
-  if (zenExit) zenExit.addEventListener('click', toggleZen);
   document.addEventListener('keydown', (e) => {
     if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === 'Z' || e.key === 'z')) {
+      e.preventDefault();
+      toggleZen();
+    } else if (e.key === 'Escape' && document.body.classList.contains('zen')
+        && !$('#modal').open && !drawerOpen()) {
+      // Esc 退出精简：Aa 面板开着先收面板；弹窗/抽屉开着让它们先关
+      const panel = document.querySelector('.ta-panel:not([hidden])');
+      if (panel) { panel.hidden = true; return; }
       e.preventDefault();
       toggleZen();
     }
   });
   applyZen();
-  // 进入/退出精简钮都用同套线性图标：进入=扩张箭头，退出=收缩箭头
-  if (zenExit) zenExit.replaceChildren(icon(ICONS.exitZen, 14));
+  // 进入精简钮用线性图标：扩张箭头
   if (zenToggle) zenToggle.replaceChildren(icon(ICONS.enterZen, 13));
+
+  // 弹出小窗：Chrome 新弹窗模型下是无地址栏的独立小窗，浮在主窗口上层。
+  // 小窗加载本页 ?mini=1，由 boot 分支渲染精简迷你界面（独立上下文、独立状态）。
+  const isMini = new URLSearchParams(location.search).get('mini') === '1';
+  function openMini() {
+    const w = window.open('/?mini=1', 'ta-mini', 'width=430,height=640');
+    if (w) w.focus();
+    else toast('小窗被浏览器拦截，请允许本站弹出窗口', true);
+  }
+  function renderMini() {
+    const t = state.translate;
+    const pair = el('span', { class: 'mini-pair' }, `${t.source} → ${t.target}`);
+    const srcSel = el('select', { class: 'mini-sel' }, langOptions(t.source));
+    const dstSel = el('select', { class: 'mini-sel' }, langOptions(t.target));
+    const syncPair = () => { t.source = srcSel.value; t.target = dstSel.value; pair.textContent = `${t.source} → ${t.target}`; };
+    srcSel.addEventListener('change', syncPair);
+    dstSel.addEventListener('change', syncPair);
+    const ta = el('textarea', { class: 'mini-in', placeholder: '粘贴要翻译的内容…（Ctrl+Enter 翻译）' });
+    ta.value = t.text || '';
+    ta.addEventListener('input', () => { t.text = ta.value; });
+    const status = el('span', { class: 'mini-status' }, '就绪');
+    const runBtn = el('button', { class: 'btn primary sm' }, '翻译');
+    const copyBtn = el('button', { class: 'btn sm' }, '复制');
+    const ans = el('div', { class: 'mini-answer' }, '译文将显示在这里');
+    const doRun = async () => {
+      if (!ta.value.trim()) { status.textContent = '先粘贴原文'; return; }
+      if (runBtn.disabled) return;
+      runBtn.disabled = true; copyBtn.disabled = true;
+      status.textContent = '翻译中…'; ans.textContent = '';
+      t.text = ta.value;
+      try {
+        const started = await api('/api/agent/translate', {
+          method: 'POST',
+          body: {
+            text: t.text, source_lang: t.source, target_lang: t.target,
+            brand: state.brand, version: state.version, project: state.project,
+            domain: t.domain.trim() || null, persona_id: t.persona || null,
+            polish: !!t.polish, polish_style: t.polish ? (t.polish_style || null) : null,
+            country: t.country || null, deep: t.deep !== false, max_rounds: 2, show_prompt: false,
+          },
+        });
+        let run;
+        for (;;) {
+          await new Promise((r) => setTimeout(r, 400));
+          run = await api(`/api/agent/runs/${encodeURIComponent(started.run_id)}`);
+          if (run.status === 'done' || run.status === 'error' || run.status === 'failed') break;
+        }
+        if (run.status === 'done') {
+          ans.textContent = (run.result && run.result.translation) || '（空）';
+          status.textContent = '完成';
+          copyBtn.disabled = false;
+        } else {
+          status.textContent = '翻译失败';
+          ans.textContent = run.error || '运行失败';
+        }
+      } catch (err) { status.textContent = '出错'; ans.textContent = err.message; }
+      runBtn.disabled = false;
+    };
+    runBtn.addEventListener('click', doRun);
+    copyBtn.addEventListener('click', async () => {
+      if (!ans.textContent || ans.textContent === '译文将显示在这里') return;
+      try { await navigator.clipboard.writeText(ans.textContent); } catch (_) { /* 忽略 */ }
+      copyBtn.textContent = '已复制';
+      setTimeout(() => { copyBtn.textContent = '复制'; }, 1200);
+    });
+    ta.addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); doRun(); } });
+    document.body.append(el('div', { class: 'mini-wrap' },
+      el('div', { class: 'mini-head' }, el('span', {}, '术语工坊 · 小窗'), pair),
+      el('div', { class: 'mini-langs' }, srcSel, el('span', { class: 'mini-arrow' }, '→'), dstSel),
+      ta,
+      el('div', { class: 'mini-row' }, runBtn, copyBtn, status),
+      ans));
+    document.title = '术语工坊 · 小窗';
+    ta.focus();
+  }
 
   // ---------------------------------------------------------------- themes
   // 主题档位与配色移植自 astock-platform（浅色/深色/高端/国色 + 自定义），
@@ -1244,6 +1324,10 @@
         `${m.name || m.model} · ${m.model}`))
     );
     autosizeSelect(modelSelect);
+    const miniBtn = el('button', {
+      class: 'btn sm', title: '弹出小窗翻译（浮于上层，无地址栏）',
+      onclick: openMini,
+    }, icon(ICONS.pip), '小窗');
     const foldRight = el('span', { class: 'ta-fold' },
       el('label', { class: 'model-pick' },
         el('span', { class: 'small muted' }, '模型'),
@@ -1325,7 +1409,7 @@
       el('div', { class: 'agent-topline' },
         foldGroup, foldSum,
         el('span', { class: 'ta-sep' }),
-        aaBtn, copySrc, pasteSrc,
+        miniBtn, aaBtn, copySrc, pasteSrc,
         el('span', { class: 'spacer' }),
         foldRight,
         foldBtn,
@@ -3516,6 +3600,12 @@
     buildDrawerTabs();
     applyTheme(currentTheme());
     applyFonts();
+    if (isMini) {
+      // 小窗模式：只渲染迷你翻译界面，跳过完整界面装配（状态从本机/默认值来）
+      document.body.classList.add('mini-mode');
+      renderMini();
+      return;
+    }
     $('#open-drawer').addEventListener('click', () => {
       location.hash = state.lastDrawerView && DRAWER_VIEWS.has(state.lastDrawerView)
         ? `#/${state.lastDrawerView}` : '#/learn';
