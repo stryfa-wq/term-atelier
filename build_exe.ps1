@@ -6,6 +6,8 @@ if (-not (Test-Path "build-venv/Scripts/python.exe")) {
 }
 .\build-venv\Scripts\pip.exe install -e . pyinstaller --quiet
 .\build-venv\Scripts\pyinstaller.exe --onefile --name TermAtelier --collect-all term_atelier launcher.py
+# 想要「双击后不显示黑色控制台窗口」的版本，把上面一行换成（停止服务需到任务管理器结束进程）：
+# .\build-venv\Scripts\pyinstaller.exe --onefile --noconsole --name TermAtelier --collect-all term_atelier launcher.py
 Write-Host ""
 Write-Host "完成：dist\TermAtelier.exe"
 Write-Host "便携用法：新建一个文件夹，放入 TermAtelier.exe + plugins\（可选）+ data\（可选，放已有数据），双击 exe 即可。"
