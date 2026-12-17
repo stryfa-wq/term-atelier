@@ -419,7 +419,6 @@
   function applyScope() {
     readScope();
     renderView();
-    refreshBadges();
   }
   attachCombo($('#scope-brand'), 'brand', applyScope);
   attachCombo($('#scope-version'), 'version', applyScope);
@@ -548,8 +547,7 @@
 
   function buildDrawerTabs() {
     $('#drawer-tabs').replaceChildren(...DRAWER_TABS.map(([key, label]) => el('a',
-      { href: `#/${key}`, 'data-view': key }, label,
-      key === 'learn' ? el('span', { class: 'nav-badge', id: 'badge-pending', hidden: true }) : null)));
+      { href: `#/${key}`, 'data-view': key }, label)));
   }
 
   function setDrawerChrome(view) {
@@ -597,18 +595,7 @@
       $('#backend-pill').classList.add('error');
       $('#backend-label').textContent = '无法连接本地服务';
     }
-    await refreshBadges();
     await refreshRailHistory();
-  }
-
-  async function refreshBadges() {
-    try {
-      const overview = state.overview || await api('/api/overview');
-      const pending = (overview.stats?.terms_pending || 0) + (overview.stats?.corrections_pending || 0);
-      const badge = $('#badge-pending');
-      badge.hidden = pending === 0;
-      badge.textContent = pending;
-    } catch (_) { /* ignore */ }
   }
 
   async function refreshRailHistory() {
@@ -2702,6 +2689,8 @@
             toast(isNew ? '模型已添加' : '模型已保存');
             await afterSave();
             await refreshOverview();
+            // 模型名/范围变了：本页「按用途分配模型」等下拉立即重建，避免显示旧值。
+            if (state.view === 'settings') renderView();
           } catch (error) { toast(error.message, true); }
         },
       }],
