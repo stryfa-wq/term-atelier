@@ -255,13 +255,21 @@ def _pptx_segments(path: Path) -> list[dict[str, Any]]:
 
 
 def _set_paragraph_text(paragraph, text: str) -> None:
-    """Replace paragraph text while keeping the first run's formatting."""
-    runs = paragraph.runs
-    if not runs:
+    """Replace paragraph text while keeping the first text run's formatting.
+
+    Runs that hold inline pictures (w:drawing / w:pict / w:object) are left
+    untouched, so images embedded inside a translated paragraph survive the
+    write-back; only the textual runs are replaced.
+    """
+    def _is_image(run) -> bool:
+        return bool(run._element.xpath('.//w:drawing | .//w:pict | .//w:object'))
+
+    text_runs = [run for run in paragraph.runs if not _is_image(run)]
+    if not text_runs:
         paragraph.add_run(text)
         return
-    runs[0].text = text
-    for run in runs[1:]:
+    text_runs[0].text = text
+    for run in text_runs[1:]:
         run._element.getparent().remove(run._element)
 
 

@@ -530,3 +530,42 @@ def test_doc_session_history_roundtrip(client: TestClient):
 
     assert client.delete(f"/api/doc-sessions/{session['id']}").status_code == 200
     assert client.get(f"/api/doc-sessions/{session['id']}").status_code == 404
+
+
+def test_docx_export_keeps_inline_images(client: TestClient, tmp_path: Path):
+    """段内嵌图片不翻译：写回只替换文字 run，图片原位保留；纯图段不进分段。"""
+    import base64
+    from docx import Document
+
+    png = base64.b64decode(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+    )
+    img = tmp_path / "dot.png"
+    img.write_bytes(png)
+    src = tmp_path / "img.docx"
+    doc = Document()
+    para = doc.add_paragraph()
+    para.add_run("流程图说明如下：")
+    para.add_run().add_picture(str(img))
+    doc.add_picture(str(img))  # 独立图片段（无文字）
+    doc.save(str(src))
+
+    with src.open("rb") as handle:
+        parsed = client.post("/api/parse-segments", files={"file": ("img.docx", handle)})
+    assert parsed.status_code == 200, parsed.text
+    ids = [s["id"] for s in parsed.json()["segments"]]
+    assert ids == ["p:0"]
+
+    with src.open("rb") as handle:
+        exported = client.post(
+            "/api/export-document",
+            files={"file": ("img.docx", handle)},
+            data={"translations": json.dumps({"p:0": "Flow diagram description:"}, ensure_ascii=False)},
+        )
+    assert exported.status_code == 200, exported.text
+    out = tmp_path / "out.docx"
+    out.write_bytes(exported.content)
+    doc2 = Document(str(out))
+    assert doc2.paragraphs[0].text == "Flow diagram description:"
+    assert "<w:drawing" in doc2.paragraphs[0]._element.xml
+    assert "<w:drawing" in doc2.paragraphs[1]._element.xml
