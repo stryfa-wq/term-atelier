@@ -184,6 +184,31 @@
     }
     return payload;
   }
+  // 把译文按段落 id 回填原文件并触发下载；返回未翻译保留原文的段数（单个与批量共用）
+  async function exportDocument(file, segs, states, baseName) {
+    const mapping = {};
+    const fallback = [];
+    segs.forEach((s, i) => {
+      const st = states[i];
+      if (st && st.translation) mapping[s.id] = st.translation;
+      else fallback.push(s.text);
+    });
+    const form = new FormData();
+    form.append('file', file, file.name);
+    form.append('translations', JSON.stringify(mapping));
+    const response = await fetch('/api/export-document', { method: 'POST', body: form });
+    if (!response.ok) {
+      let detail = '';
+      try { detail = (await response.json()).detail || ''; } catch (_) { /* ignore */ }
+      throw new Error(detail || `导出失败（HTTP ${response.status}）`);
+    }
+    const blob = await response.blob();
+    const url = URL.createObjectURL(blob);
+    const a = el('a', { href: url, download: `${baseName || 'translated'}.translated${(file.name.match(/\.[^.]+$/) || [''])[0]}` });
+    a.click();
+    URL.revokeObjectURL(url);
+    return fallback.length;
+  }
 
   /** Upload a document and get its extracted plain text. */
   async function uploadDocument(file) {
@@ -1448,32 +1473,38 @@
     let canExport = false;
     const status = el('p', { class: 'small muted', style: 'margin:0' }, '上传或粘贴文档后开始。');
     const fileInput = el('input', {
-      class: 'input', type: 'file',
+      class: 'input', type: 'file', multiple: true,
       accept: '.txt,.md,.markdown,.docx,.pdf,.xlsx,.xlsm,.pptx,.csv,.html,.htm,text/plain,text/markdown',
       style: 'padding:4px 8px',
       onchange: async () => {
-        const f = fileInput.files && fileInput.files[0];
-        if (!f) return;
-        fileInput.dataset.name = f.name.replace(/\.[^.]+$/, '');
-        sourceFile = f;
-        status.textContent = `正在解析 ${f.name}`;
-        try {
-          // 后端解析：txt/md/docx/pdf/xlsx/pptx/html/csv；docx/xlsx/pptx 带段落定位，
-          // 翻译完可回填原格式导出
-          const parsed = await uploadSegments(f);
-          segments = parsed.segments || [];
-          canExport = !!parsed.can_export;
-          exportBtn.hidden = !canExport;
-          docSessionId = null; localStorage.removeItem('ta.doc_session');
-          paste.value = String(parsed.text || '');
-          if (segments.length) chunks = segments.map((s) => s.text);
-          refresh(true);
-        } catch (error) {
-          status.textContent = `解析失败：${error.message}`;
-          toast(error.message, true);
-        }
+        const files = fileInput.files ? Array.from(fileInput.files) : [];
+        if (!files.length) return;
+        if (running) { toast('正在翻译，先等完成', true); fileInput.value = ''; return; }
+        if (files.length === 1) await loadSingleFile(files[0]);
+        else await runBatch(files);
+        fileInput.value = '';
       },
     });
+    async function loadSingleFile(f) {
+      fileInput.dataset.name = f.name.replace(/\.[^.]+$/, '');
+      sourceFile = f;
+      status.textContent = `正在解析 ${f.name}`;
+      try {
+        // 后端解析：txt/md/docx/pdf/xlsx/pptx/html/csv；docx/xlsx/pptx 带段落定位，
+        // 翻译完可回填原格式导出
+        const parsed = await uploadSegments(f);
+        segments = parsed.segments || [];
+        canExport = !!parsed.can_export;
+        exportBtn.hidden = !canExport;
+        docSessionId = null; localStorage.removeItem('ta.doc_session');
+        paste.value = String(parsed.text || '');
+        if (segments.length) chunks = segments.map((s) => s.text);
+        refresh(true);
+      } catch (error) {
+        status.textContent = `解析失败：${error.message}`;
+        toast(error.message, true);
+      }
+    }
     // 语言对与即时翻译共用（同一份 ta.pref_src / ta.pref_dst）
     // 复用即时翻译的整套翻译菜单：语言对 / 模型 / 深度思考 / 先润色原文 / 翻译偏好（人设、业务域、地区）
     await refreshModels();
@@ -1495,6 +1526,10 @@
       el('span', { class: 'doc-bar-text' }, ''));
     const chunkList = el('div', { class: 'doc-chunks' });
     const chunksCard = el('div', { class: 'card', hidden: true }, chunkList);
+    // 批量翻译结果列表（一次选多个文件时出现）
+    const batchList = el('div', { class: 'doc-batch' });
+    const batchCard = el('div', { class: 'card', hidden: true },
+      el('p', { class: 'lbl', style: 'margin:0 0 6px' }, '批量翻译'), batchList);
     const outText = el('div', { style: 'white-space:pre-wrap;line-height:1.7;font-size:14px' });
     const outWrap = el('div', { class: 'card' },
       el('p', { class: 'small muted', style: 'margin:0 0 8px' }, '译文全文：'),
@@ -1628,10 +1663,44 @@
           }
         },
       }, '重试本段') : null;
+      // 每段可单独打开查看：原文 / 译文 / 思考过程全展开
+      const viewBtn = el('button', { class: 'btn sm ghost', title: '单独查看这一段原文、译文与思考过程',
+        onclick: () => openChunkModal(index) }, '查看');
       return el('article', { class: 'doc-chunk', 'data-index': String(index) },
         head, src, dst,
-        el('div', { class: 'row', style: 'gap:8px;align-items:center;flex-wrap:wrap' }, resultMeta, copyBtn, retryBtn),
+        el('div', { class: 'row', style: 'gap:8px;align-items:center;flex-wrap:wrap' }, resultMeta, viewBtn, copyBtn, retryBtn),
         traj);
+    }
+    function openChunkModal(index) {
+      const st = chunkStates[index] || {};
+      const label = st.status === 'done' ? '完成'
+        : st.status === 'running' ? '翻译中' : st.status === 'error' ? '失败' : '排队中';
+      const body = el('div', { style: 'display:flex;flex-direction:column;gap:10px' });
+      if (st.result) {
+        body.append(el('div', { class: 'row', style: 'gap:8px;flex-wrap:wrap' },
+          el('span', { class: `tag ${st.result.guard_status}` }, `守卫：${GUARD_LABEL[st.result.guard_status] || st.result.guard_status}`),
+          el('span', { class: 'tag neutral' }, `${st.result.backend === 'mock' ? '演示模式' : '模型'} · ${st.result.model || '—'}`),
+          ...(st.result.used_plugins || []).map((id) => el('span', { class: 'tag neutral' }, `插件：${id}`))));
+      }
+      body.append(
+        el('p', { class: 'lbl', style: 'margin:0' }, '原文'),
+        el('div', { class: 'doc-modal-text' }, chunks[index] || ''),
+        el('p', { class: 'lbl', style: 'margin:0' }, '译文'),
+        st.translation ? el('div', { class: 'doc-modal-text' }, st.translation)
+          : el('div', { class: 'doc-modal-text muted' }, st.error ? `失败：${st.error}` : '尚未翻译'));
+      if (st.steps && st.steps.length) {
+        const traj = el('div', { class: 'trajectory' });
+        renderStepsInto(traj, st.steps);
+        body.append(el('p', { class: 'lbl', style: 'margin:0' }, `思考过程（${st.steps.length} 步）`), traj);
+      }
+      openModal({
+        title: `第 ${index + 1}/${chunks.length} 段 · ${label}`,
+        size: 'wide', body,
+        actions: st.translation ? [{ label: '复制译文', class: 'primary', onClick: () => {
+          $('#modal').close();
+          copyText(st.translation, `已复制第 ${index + 1} 段译文`);
+        } }] : [],
+      });
     }
 
     function renderChunks() {
@@ -1858,35 +1927,14 @@
     };
     exportBtn.onclick = async () => {
       if (!sourceFile) { toast('请先上传原文档再导出', true); return; }
-      const mapping = {};
-      const fallback = [];
-      if (segments && segments.length === chunks.length) {
-        chunks.forEach((_, i) => {
-          const st = chunkStates[i];
-          if (st && st.translation) mapping[segments[i].id] = st.translation;
-          else fallback.push(segments[i].text);
-        });
-      } else {
+      if (!(segments && segments.length === chunks.length)) {
         toast('当前内容不是上传文档分段，无法回填原格式', true); return;
       }
       exportBtn.disabled = true;
       exportBtn.textContent = '导出中';
       try {
-        const form = new FormData();
-        form.append('file', sourceFile, sourceFile.name);
-        form.append('translations', JSON.stringify(mapping));
-        const response = await fetch('/api/export-document', { method: 'POST', body: form });
-        if (!response.ok) {
-          let detail = '';
-          try { detail = (await response.json()).detail || ''; } catch (_) { /* ignore */ }
-          throw new Error(detail || `导出失败（HTTP ${response.status}）`);
-        }
-        const blob = await response.blob();
-        const url = URL.createObjectURL(blob);
-        const a = el('a', { href: url, download: `${fileInput.dataset.name || 'translated'}.translated${(sourceFile.name.match(/\.[^.]+$/) || [''])[0]}` });
-        a.click();
-        URL.revokeObjectURL(url);
-        toast(fallback.length ? `已导出（${fallback.length} 段未翻译，保留原文）` : '已导出原格式文档');
+        const fb = await exportDocument(sourceFile, segments, chunkStates, fileInput.dataset.name);
+        toast(fb ? `已导出（${fb} 段未翻译，保留原文）` : '已导出原格式文档');
       } catch (error) {
         toast(error.message, true);
       } finally {
@@ -1894,6 +1942,95 @@
         exportBtn.textContent = '导出原格式';
       }
     };
+    // 批量：多个文件按顺序逐个解析+翻译；每个文件独立成一条文档会话，
+    // 列表行可「打开」（载入主视图继续看/重试）或「导出」（回填原格式）
+    async function runBatch(files) {
+      running = true;
+      runBtn.disabled = true;
+      paste.readOnly = true;
+      batchCard.hidden = false;
+      batchList.replaceChildren();
+      summaryBox.hidden = true;
+      glossaryBox.hidden = true;
+      retryFailedBtn.hidden = true;
+      const rows = files.map((f) => {
+        const statusEl = el('span', { class: 'small muted' }, '排队中');
+        const actions = el('span', { class: 'row', style: 'gap:8px' });
+        batchList.append(el('div', { class: 'doc-batch-row' },
+          el('span', { class: 'doc-batch-name', title: f.name }, f.name), statusEl,
+          el('span', { class: 'spacer' }), actions));
+        return { statusEl, actions };
+      });
+      let doneChunks = 0;
+      let failedChunks = 0;
+      let failedFiles = 0;
+      for (let k = 0; k < files.length; k += 1) {
+        const f = files[k];
+        const r = rows[k];
+        r.statusEl.textContent = '解析中';
+        try {
+          const parsed = await uploadSegments(f);
+          sourceFile = f;
+          segments = parsed.segments || [];
+          canExport = !!parsed.can_export;
+          exportBtn.hidden = !canExport;
+          docSessionId = null; localStorage.removeItem('ta.doc_session');
+          fileInput.dataset.name = f.name.replace(/\.[^.]+$/, '');
+          paste.value = String(parsed.text || '');
+          chunks = segments.length ? segments.map((s) => s.text) : splitDoc(paste.value);
+          chunkStates.length = 0;
+          chunks.forEach(() => chunkStates.push({ status: 'queued', steps: [] }));
+          docGlossary = null;
+          chunksCard.hidden = false;
+          renderChunks();
+          outWrap.hidden = false;
+          outText.textContent = '翻译中';
+          let failed = 0;
+          for (let i = 0; i < chunks.length; i += 1) {
+            r.statusEl.textContent = `翻译中 ${i + 1}/${chunks.length}`;
+            status.textContent = `文件 ${k + 1}/${files.length} · ${f.name} · 第 ${i + 1}/${chunks.length} 段`;
+            if (!await runChunk(i)) failed += 1;
+            doneChunks += 1;
+            setBar(doneChunks, doneChunks + (chunks.length - i - 1));
+          }
+          failedChunks += failed;
+          const snap = { file: f, name: f.name, segments: segments.slice(), canExport,
+            states: chunkStates.map((st) => ({ ...st })), sessionId: docSessionId };
+          r.statusEl.textContent = failed ? `完成（${failed} 段失败）` : '完成';
+          if (snap.sessionId) {
+            r.actions.append(el('button', { class: 'btn sm ghost', onclick: () => {
+              localStorage.setItem('ta.doc_session', snap.sessionId);
+              docSessionId = snap.sessionId;
+              sourceFile = snap.file; segments = snap.segments; canExport = snap.canExport;
+              exportBtn.hidden = !canExport;
+              restoreDocSession();
+            } }, '打开'));
+          }
+          if (snap.canExport && snap.segments.length === snap.states.length) {
+            r.actions.append(el('button', { class: 'btn sm ghost', onclick: async (ev) => {
+              const btn = ev.currentTarget;
+              btn.disabled = true;
+              try {
+                const fb = await exportDocument(snap.file, snap.segments, snap.states, snap.name.replace(/\.[^.]+$/, ''));
+                toast(fb ? `已导出（${fb} 段未翻译，保留原文）` : '已导出原格式文档');
+              } catch (error) { toast(error.message, true); } finally { btn.disabled = false; }
+            } }, '导出'));
+          }
+        } catch (error) {
+          failedFiles += 1;
+          r.statusEl.textContent = `失败：${error.message}`;
+        }
+      }
+      running = false;
+      runBtn.disabled = !chunks.length;
+      paste.readOnly = false;
+      renderSummary();
+      refreshRailHistory();
+      status.textContent = `批量完成：${files.length} 个文件`
+        + (failedFiles ? `，${failedFiles} 个文件失败` : '')
+        + (failedChunks ? `，${failedChunks} 段失败（已保留原文）` : '')
+        + '。每个文件已单独保存，可从左栏「最近会话」或上表打开。';
+    }
     const newDocBtn = el('button', { class: 'btn sm ghost', title: '清空当前文档与译文，开始新的文档翻译' }, '＋ 新文档');
     newDocBtn.onclick = () => {
       if (running) { toast('正在翻译，先等完成', true); return; }
@@ -1905,6 +2042,7 @@
       outText.textContent = '译文会显示在这里（点“开始翻译”后生成）。';
       chunksCard.hidden = true; summaryBox.hidden = true; glossaryBox.hidden = true;
       barWrap.hidden = true; docGlossary = null; retryFailedBtn.hidden = true;
+      batchCard.hidden = true; batchList.replaceChildren();
       renderChunks();
        status.textContent = '已开始新文档：上传或粘贴全文后开始。';
        runBtn.disabled = true;
@@ -1961,6 +2099,7 @@
         barWrap));
     activeView().replaceChildren(
       topCard,
+      batchCard,
       glossaryBox,
       chunksCard,
       summaryBox,
