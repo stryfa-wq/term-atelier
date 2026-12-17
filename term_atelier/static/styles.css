@@ -138,7 +138,7 @@ body.rail-folded .nav a, body.rail-folded .nav-drawer-btn {
 body.rail-folded .nav .nav-idx { font-size: 12px; }
 body.rail-folded .backend-pill { font-size: 0; gap: 0; padding: 5px; }
 body.rail-folded .rail-foot { align-items: center; }
-/* 精简模式：侧栏与页头整体隐藏，顶栏折成摘要（JS 强制），退出钮嵌在顶栏行最右端 */
+/* 精简模式：侧栏与页头整体隐藏，顶栏折成摘要（JS 强制），退出钮嵌在顶栏行最左端 */
 body.zen .app { grid-template-columns: 1fr; }
 body.zen .rail { display: none; }
 body.zen .page-head { display: none; }
