@@ -39,7 +39,9 @@ def main() -> None:
     app = create_app(data_dir, plugins if plugins.is_dir() else None)
     print(f"Term Atelier 术语工坊: {URL}  （关闭本窗口即停止服务）")
     threading.Timer(1.5, lambda: webbrowser.open(URL)).start()
-    uvicorn.run(app, host=HOST, port=PORT, log_level="warning")
+    # log_config=None: no uvicorn console logging, which keeps pythonw (the
+    # no-console shortcut) from tripping over its missing stdout/stderr.
+    uvicorn.run(app, host=HOST, port=PORT, log_config=None)
 
 
 if __name__ == "__main__":

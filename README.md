@@ -150,6 +150,7 @@ Windows 推荐 Ollama 或 llama.cpp；需要 vLLM 高并发时在 Linux / WSL2 �
 ## 快捷启动与 Windows exe
 
 - **双击启动**：Windows 双击 `start.bat`（或 `start.ps1`），Linux/macOS 运行 `./start.sh`——首次自动建虚拟环境、装依赖，然后起服务并自动打开浏览器 `http://127.0.0.1:8765`；关掉窗口即停止。
+- **Windows 安装到别的盘 + 快捷方式**：项目文件夹里运行 `install_windows.ps1`（默认装到 `D:\TermAtelier`，可 `-InstallDir E:\Apps\TermAtelier` 指定）——复制程序、建虚拟环境装依赖，并在**桌面和开始菜单**创建「术语工坊」（后台无窗口、自动开浏览器）与「术语工坊-日志」两个快捷方式；数据在安装目录 `data\` 下，卸载删目录即可。
 - **Windows 单文件 exe**：在 Windows 上运行 `build_exe.ps1`（内部用 PyInstaller），产出 `dist\TermAtelier.exe`。便携用法：新建文件夹放入 `TermAtelier.exe` + `plugins\`（可选）+ `data\`（可选，放已有数据），双击即用——整个工作台连数据可以拷 U 盘带走。exe 需要 Windows 上构建（PyInstaller 不能跨平台交叉编译）。
 
 ## 主题、字体与产品

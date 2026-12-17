@@ -1,0 +1,63 @@
+# 术语工坊 Windows 安装脚本：把程序装到指定目录（默认 D:\TermAtelier），
+# 并创建「桌面 + 开始菜单」快捷方式。数据（data\）跟着安装目录走。
+#
+# 用法（在项目文件夹里右键“使用 PowerShell 运行”，或 PowerShell 中执行）：
+#   .\install_windows.ps1                          # 有 D 盘装 D:\TermAtelier，否则 C:\TermAtelier
+#   .\install_windows.ps1 -InstallDir E:\Apps\TermAtelier
+#   .\install_windows.ps1 -WithExe                 # 顺便再构建 dist\TermAtelier.exe
+param(
+  [string]$InstallDir = "",
+  [switch]$WithExe
+)
+$ErrorActionPreference = "Stop"
+$src = $PSScriptRoot
+
+if (-not $InstallDir) {
+  if (Test-Path "D:\") { $InstallDir = "D:\TermAtelier" } else { $InstallDir = "C:\TermAtelier" }
+}
+
+Write-Host "安装到：$InstallDir"
+New-Item -ItemType Directory -Force -Path $InstallDir | Out-Null
+
+# 复制程序（跳过虚拟环境/git/缓存；目标端已有 data\ 不会被覆盖）
+$excludeDirs = @(".venv", ".git", "__pycache__", ".scratch", "build", "dist", "build-venv")
+robocopy $src $InstallDir /E /XD $excludeDirs /XF "*.pyc" | Out-Null
+if ($LASTEXITCODE -ge 8) { throw "复制失败（robocopy 退出码 $LASTEXITCODE）" }
+$global:LASTEXITCODE = 0
+
+Set-Location $InstallDir
+
+# 虚拟环境 + 依赖
+if (-not (Test-Path ".venv\Scripts\python.exe")) {
+  Write-Host "创建虚拟环境并安装依赖（首次约 1-2 分钟，需要已装 Python 3.11+）..."
+  py -m venv .venv
+  .\.venv\Scripts\pip.exe install -e . --quiet
+}
+
+if ($WithExe) { .\build_exe.ps1 }
+
+# 快捷方式：桌面 + 开始菜单（后台无窗口版 + 带日志窗口版）
+$ws = New-Object -ComObject WScript.Shell
+function New-Shortcut([string]$path, [string]$target, [string]$argLine, [string]$desc) {
+  $lnk = $ws.CreateShortcut($path)
+  $lnk.TargetPath = $target
+  $lnk.Arguments = $argLine
+  $lnk.WorkingDirectory = $InstallDir
+  $lnk.Description = $desc
+  $lnk.Save()
+}
+$desktop = [Environment]::GetFolderPath("Desktop")
+$startDir = Join-Path ([Environment]::GetFolderPath("Programs")) "术语工坊"
+New-Item -ItemType Directory -Force -Path $startDir | Out-Null
+
+$pyw = Join-Path $InstallDir ".venv\Scripts\pythonw.exe"
+$py = Join-Path $InstallDir ".venv\Scripts\python.exe"
+New-Shortcut (Join-Path $desktop "术语工坊.lnk") $pyw "launcher.py" "后台启动术语工坊（自动打开浏览器）"
+New-Shortcut (Join-Path $desktop "术语工坊-日志.lnk") $py "launcher.py" "带日志窗口启动术语工坊"
+New-Shortcut (Join-Path $startDir "术语工坊.lnk") $pyw "launcher.py" "后台启动术语工坊（自动打开浏览器）"
+New-Shortcut (Join-Path $startDir "术语工坊-日志.lnk") $py "launcher.py" "带日志窗口启动术语工坊"
+
+Write-Host ""
+Write-Host "完成！桌面已创建「术语工坊」（后台运行、自动开浏览器）和「术语工坊-日志」。"
+Write-Host "后台停止：任务管理器结束 pythonw 进程，或直接重启电脑。"
+Write-Host "数据在安装目录的 data\ 文件夹；卸载 = 删除 $InstallDir 和快捷方式。"
