@@ -57,11 +57,11 @@ def test_health_and_overview(client: TestClient):
     assert health["ok"] is True
     assert health["backend"] == "mock"
     overview = client.get("/api/overview").json()
-    assert overview["default_brand"] == "kingdee_cloud_star"
+    assert overview["default_brand"] == "my_erp"
     assert overview["stats"]["terms"] > 0
     assert overview["stats"]["personas"] >= 8
     assert overview["stats"]["plugins"] == 5
-    assert {"brand": "kingdee_cloud_star", "version": "v8", "project": "*"} in overview["scopes"]
+    assert {"brand": "my_erp", "version": "v8", "project": "*"} in overview["scopes"]
     assert "projects" in overview and "default_project" in overview
 
 
@@ -70,7 +70,7 @@ def test_translate_demo_mode_returns_guarded_result(client: TestClient):
         "/api/translate",
         json={
             "text": "保存凭证时提示成本中心未启用，请联系系统管理员。",
-            "brand": "kingdee_cloud_star",
+            "brand": "my_erp",
             "version": "v8",
             "show_prompt": True,
         },
@@ -169,7 +169,7 @@ def test_persona_crud_and_builtin_protection(client: TestClient):
     created = client.post(
         "/api/personas",
         json={
-            "name": "运维英文", "brand": "kingdee_cloud_star", "version": "v8",
+            "name": "运维英文", "brand": "my_erp", "version": "v8",
             "lang_pair": "zh-en", "tone": "casual",
             "system_prompt": "Write like a helpful support engineer.",
         },
@@ -235,7 +235,7 @@ def test_backend_error_is_reported_as_502(client: TestClient):
     )
     response = client.post(
         "/api/translate",
-        json={"text": "保存失败", "brand": "kingdee_cloud_star", "version": "v8"},
+        json={"text": "保存失败", "brand": "my_erp", "version": "v8"},
     )
     assert response.status_code == 502
     detail = response.json()["detail"]
@@ -270,7 +270,7 @@ def test_examples_endpoint_returns_seed_files(client: TestClient):
 def test_agent_run_records_history_and_edit_becomes_correction(client: TestClient):
     run = client.post(
         "/api/agent/translate",
-        json={"text": "凭证审核失败", "brand": "kingdee_cloud_star", "version": "v8", "deep": False},
+        json={"text": "凭证审核失败", "brand": "my_erp", "version": "v8", "deep": False},
     ).json()
     data = client.get(f"/api/agent/runs/{run['run_id']}").json()
     for _ in range(50):
@@ -281,7 +281,7 @@ def test_agent_run_records_history_and_edit_becomes_correction(client: TestClien
     history_id = data["result"]["history_id"]
     assert history_id
     listing = client.get(
-        "/api/history", params={"brand": "kingdee_cloud_star", "version": "v8"}
+        "/api/history", params={"brand": "my_erp", "version": "v8"}
     ).json()
     assert listing["total"] >= 1
     entry = client.get(f"/api/history/{history_id}").json()
@@ -306,7 +306,7 @@ def test_agent_run_records_history_and_edit_becomes_correction(client: TestClien
 def test_persona_distill_offline_fallback_from_history(client: TestClient):
     result = client.post(
         "/api/translate",
-        json={"text": "期末结账前审核凭证", "brand": "kingdee_cloud_star", "version": "v8"},
+        json={"text": "期末结账前审核凭证", "brand": "my_erp", "version": "v8"},
     ).json()
     history_id = result["history_id"]
     assert history_id
@@ -317,7 +317,7 @@ def test_persona_distill_offline_fallback_from_history(client: TestClient):
     res = client.post(
         "/api/personas/distill",
         json={
-            "brand": "kingdee_cloud_star", "version": "v8",
+            "brand": "my_erp", "version": "v8",
             "source_lang": "zh", "target_lang": "en",
         },
     )
@@ -345,7 +345,7 @@ def test_plugin_can_reference_maintained_personas(client: TestClient):
     created = client.post(
         "/api/personas",
         json={
-            "name": "海外支持", "brand": "kingdee_cloud_star", "version": "v8",
+            "name": "海外支持", "brand": "my_erp", "version": "v8",
             "lang_pair": "zh-en", "system_prompt": "Short polite support replies.",
         },
     ).json()
@@ -372,7 +372,7 @@ def test_plugin_can_reference_maintained_personas(client: TestClient):
 def test_corrections_distill_requires_real_model(client: TestClient):
     """演示模式（mock 后端）下 AI 提炼应给出明确提示，而不是假装成功。"""
     resp = client.post("/api/corrections/distill", json={
-        "brand": "kingdee_cloud_star", "version": "v8",
+        "brand": "my_erp", "version": "v8",
         "source_lang": "zh", "target_lang": "en",
     })
     assert resp.status_code == 400

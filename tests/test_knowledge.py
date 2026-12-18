@@ -75,12 +75,12 @@ def test_chunking_splits_at_boundaries(orchestrator: Orchestrator):
 def test_term_cap_and_budget(orchestrator: Orchestrator):
     for i in range(60):
         orchestrator.store.add_term(TermEntry(
-            brand="kingdee_cloud_star", version="v8", source_lang="zh", target_lang="en",
+            brand="my_erp", version="v8", source_lang="zh", target_lang="en",
             source_term=f"测试术语{i}号", target_term=f"Term{i}", status="approved",
         ))
     text = "、".join(f"测试术语{i}号" for i in range(60))
     context = orchestrator.build_context(
-        TranslationRequest(text=text, brand="kingdee_cloud_star", version="v8")
+        TranslationRequest(text=text, brand="my_erp", version="v8")
     )
     assert len(context["term_hits"]) <= orchestrator.config.retrieval.max_terms
     assert context["retrieval"]["truncated_terms"] is True
@@ -88,13 +88,13 @@ def test_term_cap_and_budget(orchestrator: Orchestrator):
 
 def test_history_few_shot_from_past_edits(orchestrator: Orchestrator):
     orchestrator.store.add_history(HistoryEntry(
-        brand="kingdee_cloud_star", version="v8", source_lang="zh", target_lang="en",
+        brand="my_erp", version="v8", source_lang="zh", target_lang="en",
         source_text="凭证已过账到总账，请核对余额。",
         final_text="The voucher has been posted to the general ledger; please check the balance.",
         edited=True,
     ))
     context = orchestrator.build_context(TranslationRequest(
-        text="凭证已过账到总账，请核对期末余额。", brand="kingdee_cloud_star", version="v8",
+        text="凭证已过账到总账，请核对期末余额。", brand="my_erp", version="v8",
     ))
     assert context["history_examples"], "similar past ticket should come back as a style example"
     assert "general ledger" in context["history_examples"][0].target
@@ -103,13 +103,13 @@ def test_history_few_shot_from_past_edits(orchestrator: Orchestrator):
 def test_semantic_recall_adds_advisory_terms(orchestrator: Orchestrator):
     _enable_embeddings(orchestrator)
     term = orchestrator.store.add_term(TermEntry(
-        brand="kingdee_cloud_star", version="v8", source_lang="zh", target_lang="en",
+        brand="my_erp", version="v8", source_lang="zh", target_lang="en",
         source_term="物料清单", target_term="Bill of Materials",
         status="approved", note="BOM",
     ))
     orchestrator.knowledge.index_term(term)
     context = orchestrator.build_context(TranslationRequest(
-        text="物料清单 里的 物料清单 已更新", brand="kingdee_cloud_star", version="v8",
+        text="物料清单 里的 物料清单 已更新", brand="my_erp", version="v8",
     ))
     lexical = {term.id for term in context["term_hits"]}
     semantic = {term.id for term in context["semantic_terms"]}
@@ -122,13 +122,13 @@ def test_semantic_recall_adds_advisory_terms(orchestrator: Orchestrator):
 def test_semantic_recall_finds_paraphrase(orchestrator: Orchestrator):
     _enable_embeddings(orchestrator)
     term = orchestrator.store.add_term(TermEntry(
-        brand="kingdee_cloud_star", version="v8", source_lang="zh", target_lang="en",
+        brand="my_erp", version="v8", source_lang="zh", target_lang="en",
         source_term="应付账款", target_term="Accounts Payable", status="approved",
     ))
     orchestrator.knowledge.index_term(term)
     # The exact form is absent, but shares characters with the query.
     context = orchestrator.build_context(TranslationRequest(
-        text="应付的账款需要核对", brand="kingdee_cloud_star", version="v8",
+        text="应付的账款需要核对", brand="my_erp", version="v8",
     ))
     assert any(t.id == term.id for t in context["semantic_terms"]) or any(
         t.id == term.id for t in context["term_hits"]
@@ -150,12 +150,12 @@ def test_embedding_failure_degrades_to_lexical(orchestrator: Orchestrator):
 
     orchestrator.knowledge._client = broken_client  # type: ignore[assignment]
     context = orchestrator.build_context(TranslationRequest(
-        text="凭证已过账到总账", brand="kingdee_cloud_star", version="v8",
+        text="凭证已过账到总账", brand="my_erp", version="v8",
     ))
     # The seeded 凭证 correction still comes back through lexical recall.
     assert any(item.source_span == "凭证" for item in context["memory_hits"])
     result = orchestrator.translate(
-        TranslationRequest(text="凭证已过账到总账", brand="kingdee_cloud_star", version="v8")
+        TranslationRequest(text="凭证已过账到总账", brand="my_erp", version="v8")
     )
     assert result.translation
 

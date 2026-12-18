@@ -45,32 +45,32 @@ def test_generic_term_applies_to_any_product_and_project(store) -> None:
 def test_project_specific_term_overrides_generic(store) -> None:
     store.add_term(_term("暂估应付", "Provisional Payable"))
     store.add_term(_term(
-        "暂估应付", "GR/IR Clearing", brand="kingdee_cloud_star", version="v8", project="acme",
+        "暂估应付", "GR/IR Clearing", brand="my_erp", version="v8", project="acme",
     ))
     in_acme = store.retrieve_terms(
-        "kingdee_cloud_star", "v8", "zh", "en", "处理暂估应付", project="acme",
+        "my_erp", "v8", "zh", "en", "处理暂估应付", project="acme",
     )
     assert [t.target_term for t in in_acme] == ["GR/IR Clearing"]
     generic_only = store.retrieve_terms(
-        "kingdee_cloud_star", "v8", "zh", "en", "处理暂估应付", project="*",
+        "my_erp", "v8", "zh", "en", "处理暂估应付", project="*",
     )
     assert [t.target_term for t in generic_only] == ["Provisional Payable"]
 
 
 def test_product_specific_term_overrides_generic(store) -> None:
     store.add_term(_term("暂估应付", "Provisional Payable"))
-    store.add_term(_term("暂估应付", "Accrued Payables", brand="kingdee_cloud_star", version="v8"))
+    store.add_term(_term("暂估应付", "Accrued Payables", brand="my_erp", version="v8"))
     hits = store.retrieve_terms(
-        "kingdee_cloud_star", "v8", "zh", "en", "处理暂估应付", project="other_project",
+        "my_erp", "v8", "zh", "en", "处理暂估应付", project="other_project",
     )
     assert [t.target_term for t in hits] == ["Accrued Payables"]
 
 
 def test_same_scope_conflict_keeps_both_entries(store) -> None:
-    store.add_term(_term("暂估应付", "Provisional Payable", brand="kingdee_cloud_star", version="v8"))
-    store.add_term(_term("暂估应付", "GR/IR Clearing", brand="kingdee_cloud_star", version="v8"))
+    store.add_term(_term("暂估应付", "Provisional Payable", brand="my_erp", version="v8"))
+    store.add_term(_term("暂估应付", "GR/IR Clearing", brand="my_erp", version="v8"))
     hits = store.retrieve_terms(
-        "kingdee_cloud_star", "v8", "zh", "en", "处理暂估应付", project="*",
+        "my_erp", "v8", "zh", "en", "处理暂估应付", project="*",
     )
     assert {t.target_term for t in hits} == {"Provisional Payable", "GR/IR Clearing"}
 
@@ -82,13 +82,13 @@ def test_project_correction_overrides_generic(store) -> None:
         status="approved",
     ))
     store.add_correction(Correction(
-        brand="kingdee_cloud_star", version="v8", project="acme",
+        brand="my_erp", version="v8", project="acme",
         source_lang="zh", target_lang="en",
         source_span="暂估应付", accepted="GR/IR Clearing", rejected=["Accrual"],
         status="approved",
     ))
     hits = store.retrieve_corrections(
-        "kingdee_cloud_star", "v8", "zh", "en", "处理暂估应付", project="acme",
+        "my_erp", "v8", "zh", "en", "处理暂估应付", project="acme",
     )
     assert [c.accepted for c in hits] == ["GR/IR Clearing"]
 
@@ -120,18 +120,18 @@ def test_legacy_database_gains_project_column(tmp_path: Path) -> None:
 def test_learn_stores_candidates_under_project(orchestrator, store) -> None:
     report = orchestrator.learn(LearnRequest(
         content="暂估应付 = GR/IR Clearing",
-        brand="kingdee_cloud_star", version="v8", project="acme",
+        brand="my_erp", version="v8", project="acme",
         title="acme 手册",
     ))
     assert report.terms_added and all(t.project == "acme" for t in report.terms_added)
     for term in report.terms_added:
         store.update_term(term.id, status="approved")
     hits = store.retrieve_terms(
-        "kingdee_cloud_star", "v8", "zh", "en", "处理暂估应付", project="acme",
+        "my_erp", "v8", "zh", "en", "处理暂估应付", project="acme",
     )
     assert hits
     generic_hits = store.retrieve_terms(
-        "kingdee_cloud_star", "v8", "zh", "en", "处理暂估应付", project="*",
+        "my_erp", "v8", "zh", "en", "处理暂估应付", project="*",
     )
     assert not generic_hits
 
@@ -139,13 +139,13 @@ def test_learn_stores_candidates_under_project(orchestrator, store) -> None:
 def test_translate_prompt_prefers_project_term(orchestrator, fake_backend, store) -> None:
     store.add_term(_term("暂估应付", "Provisional Payable"))
     store.add_term(_term(
-        "暂估应付", "GR/IR Clearing", brand="kingdee_cloud_star", version="v8", project="acme",
+        "暂估应付", "GR/IR Clearing", brand="my_erp", version="v8", project="acme",
     ))
     result = orchestrator.translate(TranslationRequest(
-        text="请处理这张暂估应付单。", brand="kingdee_cloud_star", version="v8", project="acme",
+        text="请处理这张暂估应付单。", brand="my_erp", version="v8", project="acme",
     ))
     system_prompt = orchestrator.build_context(TranslationRequest(
-        text="请处理这张暂估应付单。", brand="kingdee_cloud_star", version="v8", project="acme",
+        text="请处理这张暂估应付单。", brand="my_erp", version="v8", project="acme",
     ))["messages"][0]["content"]
     assert "GR/IR Clearing" in system_prompt
     assert "Provisional Payable" not in system_prompt
@@ -155,17 +155,17 @@ def test_translate_prompt_prefers_project_term(orchestrator, fake_backend, store
 # --------------------------------------------------------------------- web
 def test_web_term_crud_and_filter_by_project(client: TestClient) -> None:
     created = client.post("/api/terms", json={
-        "brand": "kingdee_cloud_star", "version": "v8", "project": "acme",
+        "brand": "my_erp", "version": "v8", "project": "acme",
         "source_lang": "zh", "target_lang": "en",
         "source_term": "暂估应付", "target_term": "GR/IR Clearing", "status": "approved",
     }).json()
     assert created["project"] == "acme"
     scoped = client.get(
-        "/api/terms", params={"brand": "kingdee_cloud_star", "version": "v8", "project": "acme"}
+        "/api/terms", params={"brand": "my_erp", "version": "v8", "project": "acme"}
     ).json()
     assert any(t["source_term"] == "暂估应付" for t in scoped)
     other = client.get(
-        "/api/terms", params={"brand": "kingdee_cloud_star", "version": "v8", "project": "beta"}
+        "/api/terms", params={"brand": "my_erp", "version": "v8", "project": "beta"}
     ).json()
     assert not any(t["source_term"] == "暂估应付" for t in other)
 
@@ -173,18 +173,18 @@ def test_web_term_crud_and_filter_by_project(client: TestClient) -> None:
 def test_web_overview_lists_projects(client: TestClient) -> None:
     client.post("/api/learn", json={
         "content": "暂估应付 = GR/IR Clearing",
-        "brand": "kingdee_cloud_star", "version": "v8", "project": "acme",
+        "brand": "my_erp", "version": "v8", "project": "acme",
         "title": "acme 群聊",
     })
     overview = client.get("/api/overview").json()
     assert overview["default_project"] == "*"
     assert any(p["id"] == "acme" for p in overview["projects"])
-    assert {"brand": "kingdee_cloud_star", "version": "v8", "project": "acme"} in overview["scopes"]
+    assert {"brand": "my_erp", "version": "v8", "project": "acme"} in overview["scopes"]
 
 
 def test_web_history_edit_keeps_project(client: TestClient) -> None:
     result = client.post("/api/translate", json={
-        "text": "保存凭证失败", "brand": "kingdee_cloud_star", "version": "v8", "project": "acme",
+        "text": "保存凭证失败", "brand": "my_erp", "version": "v8", "project": "acme",
     }).json()
     history_id = result["history_id"]
     edited = client.put(f"/api/history/{history_id}", json={"final_text": "Failed to save the voucher."}).json()

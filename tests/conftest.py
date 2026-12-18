@@ -57,7 +57,7 @@ def orchestrator(store: Store, fake_backend: FakeBackend) -> Orchestrator:
 @pytest.fixture()
 def sample_term() -> TermEntry:
     return TermEntry(
-        brand="kingdee_cloud_star",
+        brand="my_erp",
         version="v8",
         source_lang="zh",
         target_lang="en",
@@ -72,7 +72,7 @@ def sample_term() -> TermEntry:
 @pytest.fixture()
 def sample_correction() -> Correction:
     return Correction(
-        brand="kingdee_cloud_star",
+        brand="my_erp",
         version="v8",
         source_lang="zh",
         target_lang="en",

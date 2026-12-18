@@ -78,10 +78,10 @@ def test_wildcard_persona_matches_language_pair(store, fake_backend):
 def test_plugin_terms_filter_by_target_language():
     manager = PluginManager(PROJECT_ROOT / "plugins", None)
     de_terms = manager.terms_for(
-        brand="kingdee_cloud_star", version="v8", source_lang="zh", target_lang="de"
+        brand="my_erp", version="v8", source_lang="zh", target_lang="de"
     )
     en_terms = manager.terms_for(
-        brand="kingdee_cloud_star", version="v8", source_lang="zh", target_lang="en"
+        brand="my_erp", version="v8", source_lang="zh", target_lang="en"
     )
     assert any(term.target_term == "Kostenstelle" for term in de_terms)
     assert any(term.target_term == "Unapprove" for term in en_terms)

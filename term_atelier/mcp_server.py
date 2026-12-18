@@ -35,7 +35,7 @@ def translate_erp_text(
     text: Annotated[str, Field(description="待翻译的原文")],
     source_lang: Annotated[str, Field(description="源语言代码，如 zh")] = "zh",
     target_lang: Annotated[str, Field(description="目标语言代码，如 en")] = "en",
-    brand: Annotated[str, Field(description="品牌，如 kingdee_cloud_star")] = "kingdee_cloud_star",
+    brand: Annotated[str, Field(description="品牌，如 my_erp")] = "my_erp",
     version: Annotated[str, Field(description="版本，如 v8")] = "v8",
     project: Annotated[str, Field(description="项目 id；* = 通用（默认）")] = "*",
     domain: Annotated[str | None, Field(description="可选业务域，如 财务")] = None,
@@ -70,7 +70,7 @@ def teach_correction(
     source_text: Annotated[str, Field(description="源片段")],
     bad_translation: Annotated[str, Field(description="被拒绝的译法")],
     good_translation: Annotated[str, Field(description="认可译法")],
-    brand: Annotated[str, Field(description="品牌")] = "kingdee_cloud_star",
+    brand: Annotated[str, Field(description="品牌")] = "my_erp",
     version: Annotated[str, Field(description="版本")] = "v8",
     project: Annotated[str, Field(description="项目 id；* = 通用")] = "*",
     source_lang: Annotated[str, Field(description="源语言")] = "zh",
@@ -104,7 +104,7 @@ def teach_correction(
 def upsert_term(
     source_term: Annotated[str, Field(description="源术语")],
     target_term: Annotated[str, Field(description="目标术语")],
-    brand: Annotated[str, Field(description="品牌")] = "kingdee_cloud_star",
+    brand: Annotated[str, Field(description="品牌")] = "my_erp",
     version: Annotated[str, Field(description="版本")] = "v8",
     project: Annotated[str, Field(description="项目 id；* = 通用")] = "*",
     source_lang: Annotated[str, Field(description="源语言")] = "zh",
@@ -139,7 +139,7 @@ def upsert_term(
 
 @mcp.tool(name="list_memory", annotations={"readOnlyHint": True, "openWorldHint": False})
 def list_memory(
-    brand: Annotated[str, Field(description="品牌")] = "kingdee_cloud_star",
+    brand: Annotated[str, Field(description="品牌")] = "my_erp",
     version: Annotated[str, Field(description="版本")] = "v8",
     project: Annotated[str, Field(description="项目 id；* = 通用")] = "*",
     source_lang: Annotated[str | None, Field(description="源语言")] = None,
@@ -175,7 +175,7 @@ def learn_from_text(
     content: Annotated[str, Field(description="技术文档或群聊文本")],
     title: Annotated[str, Field(description="来源标题")] = "MCP 导入",
     kind: Annotated[str, Field(description="doc/chat/other")] = "doc",
-    brand: Annotated[str, Field(description="品牌")] = "kingdee_cloud_star",
+    brand: Annotated[str, Field(description="品牌")] = "my_erp",
     version: Annotated[str, Field(description="版本")] = "v8",
     project: Annotated[str, Field(description="项目 id；* = 通用")] = "*",
     source_lang: Annotated[str, Field(description="源语言")] = "zh",

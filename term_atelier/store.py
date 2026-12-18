@@ -1350,7 +1350,7 @@ def _seed_personas() -> list[Persona]:
 
 def _seed_terms() -> list[TermEntry]:
     """Illustrative starter glossary.  Replace with your own approved terms."""
-    brand, version = "kingdee_cloud_star", "v8"
+    brand, version = "my_erp", "v8"
     pairs = [
         ("成本中心", "Cost Center", "财务"),
         ("会计科目", "Accounting Subject", "财务"),
@@ -1399,7 +1399,7 @@ def _seed_corrections() -> list[Correction]:
     return [
         Correction(
             id="corr_seed_voucher",
-            brand="kingdee_cloud_star",
+            brand="my_erp",
             version="v8",
             source_lang="zh",
             target_lang="en",

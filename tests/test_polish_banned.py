@@ -45,7 +45,7 @@ def test_run_guards_reports_banned_words(orchestrator, sample_term):
 
 def test_polish_one_shot(orchestrator):
     result = orchestrator.translate(TranslationRequest(
-        text="凭证没过，看看咋回事", brand="kingdee_cloud_star", version="v8", polish=True,
+        text="凭证没过，看看咋回事", brand="my_erp", version="v8", polish=True,
     ))
     assert result.polished_source  # fake backend echoes a fixed reply
     assert result.translation
@@ -54,7 +54,7 @@ def test_polish_one_shot(orchestrator):
 def test_polish_step_in_agent_run(orchestrator, fake_backend):
     agent = AgentRunner(orchestrator)
     run = agent.submit(AgentTranslateRequest(
-        text="凭证没过，看看咋回事", brand="kingdee_cloud_star", version="v8",
+        text="凭证没过，看看咋回事", brand="my_erp", version="v8",
         polish=True, deep=False,
     ))
     for _ in range(200):
@@ -70,7 +70,7 @@ def test_polish_step_in_agent_run(orchestrator, fake_backend):
 def test_polish_style_reaches_prompt(orchestrator, fake_backend):
     fake_backend.calls.clear()
     orchestrator.translate(TranslationRequest(
-        text="各位，凭证没过，看下哈", brand="kingdee_cloud_star", version="v8",
+        text="各位，凭证没过，看下哈", brand="my_erp", version="v8",
         polish=True, polish_style="group_chat",
     ))
     system = fake_backend.calls[0][0]["content"]
@@ -78,7 +78,7 @@ def test_polish_style_reaches_prompt(orchestrator, fake_backend):
     # No explicit style -> the settings default (email).
     fake_backend.calls.clear()
     orchestrator.translate(TranslationRequest(
-        text="凭证没过，请看看", brand="kingdee_cloud_star", version="v8", polish=True,
+        text="凭证没过，请看看", brand="my_erp", version="v8", polish=True,
     ))
     assert "customer-facing email" in fake_backend.calls[0][0]["content"]
 
@@ -109,7 +109,7 @@ def test_polish_styles_settings_roundtrip(tmp_path: Path):
 def test_history_keeps_polish_and_steps(orchestrator, store, fake_backend):
     agent = AgentRunner(orchestrator)
     run = agent.submit(AgentTranslateRequest(
-        text="凭证没过，看看咋回事", brand="kingdee_cloud_star", version="v8",
+        text="凭证没过，看看咋回事", brand="my_erp", version="v8",
         polish=True, deep=False,
     ))
     for _ in range(200):
@@ -118,7 +118,7 @@ def test_history_keeps_polish_and_steps(orchestrator, store, fake_backend):
             break
         time.sleep(0.02)
     assert run.status == "done"
-    entries = store.list_history("kingdee_cloud_star", "v8")
+    entries = store.list_history("my_erp", "v8")
     assert entries
     entry = entries[0]
     assert entry.polished_source

@@ -168,7 +168,7 @@ def test_agent_http_polling_flow(client: TestClient):
         "/api/agent/translate",
         json={
             "text": "保存凭证时提示成本中心未启用",
-            "brand": "kingdee_cloud_star", "version": "v8",
+            "brand": "my_erp", "version": "v8",
             "deep": True,
         },
     )

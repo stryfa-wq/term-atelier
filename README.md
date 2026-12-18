@@ -4,7 +4,7 @@
 
 > 先学你的术语和说话方式，再翻译。模型只负责生成候选译文；术语、纠错记忆、人设与审核权都留在你自己的电脑上。
 
-它解决一个很具体的问题：把金蝶云星空（或任何品牌/版本）的技术文档、群聊、工单喂给它，抽取专业术语和"不要这样译、要那样译"的纠错，人工审核后，翻译时自动注入提示词，再用确定性守卫复核译文——不同品牌、不同版本、不同国家语言的术语互不串味。
+它解决一个很具体的问题：把你手上任何品牌/版本的 ERP 技术文档、群聊、工单喂给它，抽取专业术语和"不要这样译、要那样译"的纠错，人工审核后，翻译时自动注入提示词，再用确定性守卫复核译文——不同品牌、不同版本、不同国家语言的术语互不串味。
 
 ## 通用 / 按产品 / 按项目：三级知识范围
 
@@ -39,7 +39,7 @@ ta serve    # ta 不在 PATH 时：python -m term_atelier serve
 
 ### 三步上手
 
-1. **设置工作范围**：左上角填产品（如 `kingdee_cloud_star`）、版本（如 `v8`）和项目（如 `acme`，`*` 即通用），按 Enter。术语和记忆按 产品+版本+项目 隔离。
+1. **设置工作范围**：左上角填产品（如 `my_erp`）、版本（如 `v8`）和项目（如 `acme`，`*` 即通用），按 Enter。术语和记忆按 产品+版本+项目 隔离。
 2. **学习**：进「学习」页，粘贴一段技术文档或群聊，也可以直接拖入任意文件（PDF / Word / Excel / PPT / txt / md / csv / html 等，自动提取文本填入编辑框）。支持 `成本中心 = Cost Center`、`成本中心（Cost Center）`、`凭证不要翻译成 Certificate，应该翻译成 Voucher` 等写法，点「开始学习」→ 在「待审核候选」里点「启用」。只有启用的条目才进翻译链路。
 3. **翻译**：进「翻译」页输入原文，选择人设/语言对，点「翻译」。结果页会显示命中的术语、纠错记忆、守卫状态和实际发给模型的提示词。对不满意的译文点「这译法不对…」，一条纠错记忆就此诞生。
 
@@ -48,7 +48,7 @@ ta serve    # ta 不在 PATH 时：python -m term_atelier serve
 | 能力 | 说明 |
 |---|---|
 | 学习闭环 | 技术文档/群聊/任意文件（PDF、Word、Excel、PPT、文本）→ 文本抽取 → 候选抽取（模型 JSON 优先，规则回退）→ 去重/冲突标记 → 人审 → 入库。不做微调。 |
-| 范围隔离 | 每条术语/纠错/人设/历史都带 `brand + version + project + 语言对`，可标 **通用** 或绑定到某个产品/项目。云星空的术语不会混进别的品牌；同一产品不同客户的叫法差异用项目隔离。 |
+| 范围隔离 | 每条术语/纠错/人设/历史都带 `brand + version + project + 语言对`，可标 **通用** 或绑定到某个产品/项目。一个品牌的术语不会混进别的品牌；同一产品不同客户的叫法差异用项目隔离。 |
 | 人设可编辑 | 三个专业内置人设 + 五个拟人化预设（老李 · 财务老兵、Mia · 海外客服、陈工 · 实施顾问、老周 · 计划与供应链、阿杰 · 研发项目），可编辑、复制、新建。 |
 | 插件市场 | 内置 5 个包（英/德/日/西 + ERP 全模块 280+ 条术语）；市场里还能一键安装法/意/葡/俄/韩/阿语，以及财务、供应链、生产制造、计划 MRP/MPS、报表 BI、研发管理、平台权限等强化包。**每个插件都能在界面里查看、编辑、新建、卸载**，无需手写 JSON。按语言对过滤，不同语言自动启用不同包。 |
 | 确定性守卫 | reject-guard（禁用译法改写）、术语一致性、启发式质量（数字/长度/空译文）。 |
@@ -227,10 +227,10 @@ Windows 推荐 Ollama 或 llama.cpp；需要 vLLM 高并发时在 Linux / WSL2 �
 ## CLI
 
 ```bash
-ta translate --text "保存凭证失败" --brand kingdee_cloud_star --version v8
+ta translate --text "保存凭证失败" --brand my_erp --version v8
 ta translate --file doc.txt --target en --json
-ta learn --file examples/kingdee_finance_terms.md
-ta term list --brand kingdee_cloud_star --version v8
+ta learn --file examples/erp_finance_terms.md
+ta term list --brand my_erp --version v8
 ta term add --source-term 成本中心 --target-term "Cost Center" --approve
 ta review
 ta persona list
@@ -268,7 +268,7 @@ term-atelier/
 │   ├── static/           # index.html / styles.css / app.js（无构建步骤）
 │   ├── cli.py / mcp_server.py
 ├── plugins/              # 英/德/日/西 + erp-core-en 全模块术语包
-├── examples/             # 云星空术语与群聊样例（脱敏）
+├── examples/             # ERP 术语与群聊样例（脱敏）
 ├── data/                 # 运行时生成：atelier.db + config.json（不入库）
 ├── term_atelier/erp_glossary.py  # 财务/供应链/制造/计划/报表/研发/平台术语数据
 └── tests/                # pytest：存储/守卫/编排/学习/插件/Web/MCP/模型/文档解析

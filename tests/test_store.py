@@ -37,10 +37,10 @@ def test_candidate_terms_are_not_retrieved_until_approved(store: Store):
 
 def test_brand_and_version_isolation(store: Store, sample_term):
     store.add_term(sample_term)
-    assert store.retrieve_terms("kingdee_cloud_star", "v8", "zh", "en", "保存凭证")
+    assert store.retrieve_terms("my_erp", "v8", "zh", "en", "保存凭证")
     assert store.retrieve_terms("other_brand", "v8", "zh", "en", "保存凭证") == []
-    assert store.retrieve_terms("kingdee_cloud_star", "v9", "zh", "en", "保存凭证") == []
-    assert store.retrieve_terms("kingdee_cloud_star", "v8", "zh", "de", "保存凭证") == []
+    assert store.retrieve_terms("my_erp", "v9", "zh", "en", "保存凭证") == []
+    assert store.retrieve_terms("my_erp", "v8", "zh", "de", "保存凭证") == []
 
 
 def test_corrections_require_approved_and_match_source_span(store: Store, sample_correction):
@@ -120,7 +120,7 @@ def test_persona_resolution_prefers_exact_then_wildcard(store: Store):
 
 def test_seeded_data_is_created_once(data_dir: Path):
     first = Store(data_dir / "atelier.db")
-    terms_before = len(first.list_terms("kingdee_cloud_star", "v8"))
+    terms_before = len(first.list_terms("my_erp", "v8"))
     second = Store(data_dir / "atelier.db")
-    assert len(second.list_terms("kingdee_cloud_star", "v8")) == terms_before
+    assert len(second.list_terms("my_erp", "v8")) == terms_before
     assert len(second.list_personas()) >= 8

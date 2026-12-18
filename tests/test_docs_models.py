@@ -481,7 +481,7 @@ def test_docs_glossary_prescan_returns_matching_terms(client: TestClient):
         json={
             "text": "保存凭证时提示成本中心未启用",
             "source_lang": "zh", "target_lang": "en",
-            "brand": "kingdee_cloud_star", "version": "v8", "project": "*",
+            "brand": "my_erp", "version": "v8", "project": "*",
         },
     )
     assert response.status_code == 200

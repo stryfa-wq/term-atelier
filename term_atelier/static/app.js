@@ -31,7 +31,7 @@
   const GUARD_LABEL = { clean: '通过', rewritten: '已改写', degraded: '需人工确认' };
 
   const state = {
-    brand: localStorage.getItem('ta.brand') || 'kingdee_cloud_star',
+    brand: localStorage.getItem('ta.brand') || 'my_erp',
     version: localStorage.getItem('ta.version') || 'v8',
     project: localStorage.getItem('ta.project') || '*',
     view: 'translate',
@@ -261,7 +261,7 @@
   // 输入框里允许填产品代码或产品名称，统一解析回品牌 id。
   function resolveBrand(value) {
     const v = (value || '').trim();
-    if (!v) return 'kingdee_cloud_star';
+    if (!v) return 'my_erp';
     const products = state.overview?.products || [];
     const byId = products.find((p) => p.id === v);
     if (byId) return byId.id;
@@ -2907,7 +2907,7 @@
     }, l.content);
 
     const titleInput = el('input', {
-      class: 'input', placeholder: '来源标题，如《云星空 V8 财务模块实施手册》',
+      class: 'input', placeholder: '来源标题，如《ERP V8 财务模块实施手册》',
       value: l.title, oninput: (e) => { l.title = e.target.value; },
     });
 
@@ -4005,7 +4005,7 @@
           '① 点「＋ 新建插件」：填写名称、语言范围、术语与人设，保存即启用。'),
         el('p', { class: 'small', style: 'margin:0' },
           `② 或把插件文件夹放入 ${root}/（含 plugin.json，可选 hooks.py），点「重新扫描」识别。`),
-        el('pre', {}, '{\n  \"id\": \"my-pack\",\n  \"name\": \"我的术语包\",\n  \"version\": \"0.1.0\",\n  \"description\": \"财务模块海外运维术语\",\n  \"brands\": [\"kingdee_cloud_star\"],\n  \"versions\": [\"v8\"],\n  \"source_langs\": [\"zh\"],\n  \"target_langs\": [\"en\"],\n  \"prompt\": \"补充给模型的领域说明（可选）\",\n  \"terms\": [\n    { \"source_term\": \"成本中心\", \"target_term\": \"Cost Center\", \"domain\": \"财务\" }\n  ],\n  \"personas\": [\n    { \"name\": \"海外运维顾问\", \"lang_pair\": \"zh-en\", \"system_prompt\": \"Write short, polite support replies.\" }\n  ]\n}'),
+        el('pre', {}, '{\n  \"id\": \"my-pack\",\n  \"name\": \"我的术语包\",\n  \"version\": \"0.1.0\",\n  \"description\": \"财务模块海外运维术语\",\n  \"brands\": [\"my_erp\"],\n  \"versions\": [\"v8\"],\n  \"source_langs\": [\"zh\"],\n  \"target_langs\": [\"en\"],\n  \"prompt\": \"补充给模型的领域说明（可选）\",\n  \"terms\": [\n    { \"source_term\": \"成本中心\", \"target_term\": \"Cost Center\", \"domain\": \"财务\" }\n  ],\n  \"personas\": [\n    { \"name\": \"海外运维顾问\", \"lang_pair\": \"zh-en\", \"system_prompt\": \"Write short, polite support replies.\" }\n  ]\n}'),
         el('p', { class: 'small', style: 'margin:0' },
           '③ 或在下方插件市场一键安装官方术语包。'),
       ));

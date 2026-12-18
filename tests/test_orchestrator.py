@@ -121,7 +121,7 @@ def test_persona_is_editable_and_used_in_prompt(store, orchestrator, fake_backen
     persona = orchestrator.save_persona(
         PersonaInput(
             name="海外运维 英文",
-            brand="kingdee_cloud_star",
+            brand="my_erp",
             version="v8",
             lang_pair="zh-en",
             tone="casual",

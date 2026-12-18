@@ -6,7 +6,7 @@ from term_atelier.learning import LearningService, parse_llm_payload, parse_pair
 from term_atelier.models import LearnRequest
 
 
-SAMPLE_DOC = """# 云星空 V8 财务术语
+SAMPLE_DOC = """# ERP V8 财务术语
 
 - 成本中心 = Cost Center
 - 会计科目 → Accounting Subject

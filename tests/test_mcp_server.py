@@ -44,7 +44,7 @@ def test_translate_tool_returns_guarded_payload(data_dir: Path):
     payload = json.loads(
         mcp_server.translate_erp_text(
             text="保存凭证时提示成本中心未启用，请联系系统管理员。",
-            brand="kingdee_cloud_star", version="v8",
+            brand="my_erp", version="v8",
         )
     )
     assert payload["ok"] is True
@@ -126,7 +126,7 @@ def test_real_stdio_client_lists_and_calls_tools(data_dir: Path, tmp_path: Path)
                     "translate_erp_text",
                     {
                         "text": "保存凭证失败",
-                        "brand": "kingdee_cloud_star",
+                        "brand": "my_erp",
                         "version": "v8",
                     },
                 )

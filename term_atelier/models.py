@@ -139,7 +139,7 @@ class Project(_Base):
 
 def _default_products() -> list["Product"]:
     return [Product(
-        id="kingdee_cloud_star", name="金蝶云星瀚", versions=["v8"],
+        id="my_erp", name="我的 ERP", versions=["v8"],
         domains=["财务", "供应链", "制造", "平台"],
     )]
 
@@ -520,7 +520,7 @@ class FileSettings(_Base):
 
 class AppConfig(_Base):
     backend: BackendSettings = Field(default_factory=BackendSettings)
-    default_brand: str = "kingdee_cloud_star"
+    default_brand: str = "my_erp"
     default_version: str = "v8"
     default_project: str = "*"
     quality: QualitySettings = Field(default_factory=QualitySettings)
