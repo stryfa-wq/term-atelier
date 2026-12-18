@@ -47,10 +47,15 @@ def parse_pairs_by_rules(content: str, source_lang: str, target_lang: str) -> tu
         # Split table rows into cells for "source | target" pairs.
         if "|" in line:
             cells = [cell.strip() for cell in line.strip("|").split("|")]
-            if len(cells) >= 2 and cells[0] and cells[1] and not set(cells[0]) <= set("-: "):
-                source, target = cells[0], cells[1]
+            # 三列以上的字典表（代码|中文名|英文名）：扫相邻列，取第一对
+            # 符合语言方向的（源语言列 → 目标语言列），而不是死拿前两列
+            for i in range(len(cells) - 1):
+                source, target = cells[i], cells[i + 1]
+                if not source or not target or set(source) <= set("-: "):
+                    continue
                 if _looks_like_pair(source, target, source_lang, target_lang):
                     terms.append({"source_term": source, "target_term": target})
+                    break
             continue
         matched = False
         for pattern in _PAIR_PATTERNS:
@@ -141,6 +146,9 @@ def extract_candidates(
 ) -> tuple[list[dict], list[dict], bool, list[str]]:
     """Return (terms, corrections, used_llm, notes)."""
     notes: list[str] = []
+    # 规则抽取永远先跑：显式的对照行/表格行是逐行全量的，不受模型上下文限制；
+    # 模型结果只做合并补充（召回优先，审核队列把关精度）
+    rule_terms, rule_corrections = parse_pairs_by_rules(content, source_lang, target_lang)
     if allow_llm and backend is not None and getattr(backend, "name", "") != "mock":
         try:
             raw = backend.complete(
@@ -152,14 +160,41 @@ def extract_candidates(
             )
             terms, corrections = parse_llm_payload(raw)
             if terms or corrections:
-                return terms, corrections, True, notes
-            notes.append("模型未抽取到候选，已回退到规则抽取。")
+                merged_terms, merged_corrections = _merge_candidates(
+                    rule_terms, rule_corrections, terms, corrections,
+                )
+                return merged_terms, merged_corrections, True, notes
+            notes.append("模型未抽取到候选，仅保留规则抽取结果。")
         except (BackendError, ValueError, json.JSONDecodeError, TypeError) as exc:
-            notes.append(f"模型抽取失败（{type(exc).__name__}: {exc}），已回退到规则抽取。")
+            notes.append(f"模型抽取失败（{type(exc).__name__}: {exc}），仅保留规则抽取结果。")
         except Exception as exc:  # noqa: BLE001 - learning must not crash
-            notes.append(f"模型抽取异常（{type(exc).__name__}: {exc}），已回退到规则抽取。")
-    terms, corrections = parse_pairs_by_rules(content, source_lang, target_lang)
-    return terms, corrections, False, notes
+            notes.append(f"模型抽取异常（{type(exc).__name__}: {exc}），仅保留规则抽取结果。")
+    return rule_terms, rule_corrections, False, notes
+
+
+def _merge_candidates(
+    rule_terms: list[dict], rule_corrections: list[dict],
+    llm_terms: list[dict], llm_corrections: list[dict],
+) -> tuple[list[dict], list[dict]]:
+    """规则结果在前（逐字来自原文），模型结果按归一化键去重后补充。"""
+    def key(item: dict, a: str, b: str) -> str:
+        return f"{normalize(str(item.get(a) or ''))}\u0000{normalize(str(item.get(b) or ''))}"
+
+    seen_t = {key(item, "source_term", "target_term") for item in rule_terms}
+    terms = list(rule_terms)
+    for item in llm_terms:
+        k = key(item, "source_term", "target_term")
+        if k not in seen_t:
+            seen_t.add(k)
+            terms.append(item)
+    seen_c = {key(item, "source_span", "accepted") for item in rule_corrections}
+    corrections = list(rule_corrections)
+    for item in llm_corrections:
+        k = key(item, "source_span", "accepted")
+        if k not in seen_c:
+            seen_c.add(k)
+            corrections.append(item)
+    return terms, corrections
 
 
 def _conflict_note(existing: list, field_source: str, field_target: str, value: str) -> str:

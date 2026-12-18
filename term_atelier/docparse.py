@@ -87,10 +87,19 @@ def _read_html(path: Path) -> str:
     text = _read_text(path)
     try:
         from bs4 import BeautifulSoup
-
-        return BeautifulSoup(text, "html.parser").get_text("\n")
     except ImportError:
         return re.sub(r"<[^>]+>", "\n", text)
+    soup = BeautifulSoup(text, "html.parser")
+    # 表格按行拼成 "a | b | c"：中英对照表（帮助手册/数字字典）保住配对关系，
+    # 学习页的规则抽取才能逐行配对
+    for table in soup.find_all("table"):
+        rows: list[str] = []
+        for tr in table.find_all("tr"):
+            cells = [c.get_text(" ", strip=True) for c in tr.find_all(["th", "td"])]
+            if any(cells):
+                rows.append(" | ".join(cells))
+        table.replace_with("\n" + "\n".join(rows) + "\n")
+    return soup.get_text("\n")
 
 
 def _read_xlsx(path: Path) -> str:

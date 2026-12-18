@@ -115,5 +115,66 @@ def test_llm_failure_falls_back_to_rules(store):
         allow_llm=True,
     )
     assert report.used_llm is False
-    assert any("回退到规则抽取" in note for note in report.notes)
+    assert any("仅保留规则抽取结果" in note for note in report.notes)
     assert [item.source_term for item in report.terms_added] == ["成本中心"]
+
+
+def test_rule_parser_pairs_dictionary_three_column_rows():
+    """数字字典常见三列行（代码|中文名|英文名）应配到中英那一对，而不是前两列。"""
+    text = (
+        "FDocumentNo | 单据编号 | Document Number\n"
+        "FBillNo | 单据号 | Bill Number\n"
+    )
+    terms, _ = parse_pairs_by_rules(text, "zh", "en")
+    pairs = {(item["source_term"], item["target_term"]) for item in terms}
+    assert ("单据编号", "Document Number") in pairs
+    assert ("单据号", "Bill Number") in pairs
+    assert all(item["source_term"] not in ("FDocumentNo", "FBillNo") for item in terms)
+
+
+class _FakeLLMBackend:
+    name = "fake"
+
+    def complete(self, messages, **kwargs):
+        return '{"terms": [{"source_term": "应收单", "target_term": "Receivable"}], "corrections": []}'
+
+
+def test_extract_merges_rule_and_llm_results():
+    """模型结果与规则结果合并：显式对照行不因模型接管而丢失。"""
+    from term_atelier.learning import extract_candidates
+
+    terms, corrections, used_llm, notes = extract_candidates(
+        SAMPLE_DOC, source_lang="zh", target_lang="en",
+        backend=_FakeLLMBackend(), allow_llm=True,
+    )
+    assert used_llm is True
+    pairs = {(item["source_term"], item["target_term"]) for item in terms}
+    assert ("成本中心", "Cost Center") in pairs  # 规则
+    assert ("应收单", "Receivable") in pairs     # 模型补充
+
+
+def test_dictionary_html_table_pairs_full_document(store, tmp_path):
+    """HTML 帮助手册/数字字典：表格按行保留配对关系，整篇逐行入库为候选。"""
+    from term_atelier.docparse import _read_html
+
+    html = tmp_path / "dict.html"
+    html.write_text(
+        "<html><body><h1>字段字典</h1><table>"
+        "<tr><th>代码</th><th>中文名</th><th>英文名</th></tr>"
+        "<tr><td>FNo</td><td>单据编号</td><td>Document Number</td></tr>"
+        "<tr><td>FCost</td><td>成本中心</td><td>Cost Center</td></tr>"
+        "</table><p>凭证不要翻译成 Certificate，应该翻译成 Voucher。</p></body></html>",
+        encoding="utf-8",
+    )
+    text = _read_html(html)
+    assert "FNo | 单据编号 | Document Number" in text
+
+    service = LearningService(store, backend=None)
+    report = service.learn(
+        LearnRequest(content=text, brand="b", version="v1", title="字段字典"),
+        allow_llm=False,
+    )
+    pairs = {(t.source_term, t.target_term) for t in report.terms_added}
+    assert ("单据编号", "Document Number") in pairs
+    assert ("成本中心", "Cost Center") in pairs
+    assert any(c.source_span == "凭证" and c.accepted == "Voucher" for c in report.corrections_added)
