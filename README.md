@@ -16,24 +16,26 @@
 
 **不需要模型、不需要联网**：默认「演示模式」会离线跑通全部流程（学习 → 审核 → 翻译 → 守卫 → 纠错）。想用真实模型时，在「设置」里改成任意 OpenAI 兼容端点即可。
 
-### 启动
+### 安装与启动
+
+**前提只有一个：Python 3.11 及以上**（Windows 从 [python.org](https://www.python.org/downloads/) 或 Microsoft Store 安装；Linux 发行版自带的 python3 一般就够）。首次安装依赖时需要联网（从 PyPI 拉包），装好后演示模式全程离线可用。
+
+**Windows（最简单）**：下载本仓库（`git clone`，或网页上 Code → Download ZIP 解压），然后**双击 `start.bat`**——首次自动创建虚拟环境并安装依赖，随后启动服务并自动打开浏览器 <http://127.0.0.1:8765>；以后双击即用。
+
+**Linux / macOS**：在项目目录运行 `./start.sh`（同样一键起服务 + 开浏览器）；想把「术语工坊」加进应用菜单/桌面，运行 `./install_linux.sh`。
+
+**更多安装方式**：桌面/开始菜单快捷方式、装到指定盘、单文件绿色 exe（U 盘可携），见下文「快捷启动与 Windows exe」。
+
+**手动安装（开发者，任选 uv 或 pip）**：
 
 ```bash
-# Linux / macOS
-uv venv --python 3.12 && source .venv/bin/activate
-uv pip install -e .
-
-# Windows PowerShell
-uv venv --python 3.12
-.\.venv\Scripts\Activate.ps1
-uv pip install -e .
-
-# 然后（两个平台一样）
-ta serve
+uv venv --python 3.12 && source .venv/bin/activate    # Windows PowerShell: .\.venv\Scripts\Activate.ps1
+uv pip install -e .                                    # 或 pip install -e .
+ta serve    # ta 不在 PATH 时：python -m term_atelier serve
 # 浏览器打开 http://127.0.0.1:8765
 ```
 
-如果 `ta` 命令不在 PATH，也可以直接 `python -m term_atelier serve`。
+**数据不随仓库走**：`data/`（术语、纠错记忆、插件、历史对话）不进 git——新环境从空白知识开始，演示模式照样全流程可用；要迁移已有知识，把整个 `data/` 文件夹拷进项目目录即可。
 
 ### 三步上手
 
