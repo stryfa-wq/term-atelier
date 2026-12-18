@@ -569,3 +569,59 @@ def test_docx_export_keeps_inline_images(client: TestClient, tmp_path: Path):
     assert doc2.paragraphs[0].text == "Flow diagram description:"
     assert "<w:drawing" in doc2.paragraphs[0]._element.xml
     assert "<w:drawing" in doc2.paragraphs[1]._element.xml
+
+
+def test_read_html_real_world_html5(tmp_path: Path):
+    """真实 HTML5 手册形态：thead/tbody、rowspan 续行、嵌套表、script/style 噪音、语义标签。"""
+    from term_atelier.docparse import _read_html
+
+    html = """<!DOCTYPE html><html lang="zh"><head><meta charset="utf-8"><title>字段字典</title>
+<style>table { border: ScriptJunkBorder; }</style>
+<script>var tip = "ScriptJunkText";</script></head>
+<body><article><h2>销售模块</h2>
+<table><thead><tr><th>代码</th><th>中文名</th><th>英文名</th></tr></thead>
+<tbody>
+<tr><td rowspan="2">FSale</td><td>销售订单号</td><td>Sales Order Number</td></tr>
+<tr><td>客户编码</td><td>Customer Code</td></tr>
+</tbody></table>
+<table><tbody><tr><td>外层左</td><td><table><tbody><tr><td>内层中文</td><td>Inner English</td></tr></tbody></table></td><td>外层右</td></tr></tbody></table>
+</article><footer>FooterJunk 页脚</footer></body></html>"""
+    f = tmp_path / "manual.html"
+    f.write_text(html, encoding="utf-8")
+    text = _read_html(f)
+    assert "销售订单号 | Sales Order Number" in text
+    assert "客户编码 | Customer Code" in text          # rowspan 续行仍相邻可配
+    assert "内层中文 | Inner English" in text          # 嵌套表格行不丢
+    assert "ScriptJunkText" not in text                # script 内容不进候选
+    assert "ScriptJunkBorder" not in text              # style 内容不进候选
+    assert "FooterJunk" not in text                    # footer 版权噪音不进候选
+
+
+def test_read_html_gbk_encoded_dictionary(tmp_path: Path):
+    """国产手册常见 GBK/GB2312 导出：解码回退后照样逐行配对。"""
+    from term_atelier.docparse import _read_html
+
+    html = ('<html><head><meta charset="gb2312"></head><body>'
+            '<table><tr><td>税额</td><td>Tax Amount</td></tr>'
+            '<tr><td>价税合计</td><td>Total With Tax</td></tr></table></body></html>')
+    f = tmp_path / "gbk_dict.html"
+    f.write_bytes(html.encode("gb18030"))
+    text = _read_html(f)
+    assert "税额 | Tax Amount" in text
+    assert "价税合计 | Total With Tax" in text
+
+
+def test_read_text_gbk_not_mistaken_for_utf16(tmp_path: Path):
+    """GBK 字节流会被无 BOM 的 utf-16 意外解码成乱码：utf-16 只认 BOM。"""
+    from term_atelier.docparse import _read_text
+
+    html = (
+        '<!DOCTYPE html><html lang="zh"><head><meta charset="gb2312"><title>字段字典</title>'
+        '<style>.t{border:1px}</style></head><body><table>'
+        '<tr><td>采购订单号</td><td>Purchase Order Number</td></tr></table></body></html>'
+    )
+    f = tmp_path / "gbk_dict.html"
+    f.write_bytes(html.encode("gb18030"))
+    text = _read_text(f)
+    assert "采购订单号" in text
+    assert "\u217c" not in text  # ℼ：utf-16 误读的标志性乱码

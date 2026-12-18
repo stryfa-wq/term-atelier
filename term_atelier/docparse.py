@@ -75,7 +75,13 @@ def parse_document(
 
 def _read_text(path: Path) -> str:
     raw = path.read_bytes()
-    for encoding in ("utf-8", "utf-8-sig", "utf-16", "gb18030", "big5", "latin-1"):
+    # UTF-16 只在有 BOM 时尝试：GBK 字节流常被无 BOM 的 utf-16 意外解码成乱码
+    if raw[:2] in (b"\xff\xfe", b"\xfe\xff"):
+        try:
+            return raw.decode("utf-16")
+        except UnicodeDecodeError:
+            pass
+    for encoding in ("utf-8-sig", "utf-8", "gb18030", "big5", "latin-1"):
         try:
             return raw.decode(encoding)
         except UnicodeDecodeError:
@@ -90,6 +96,10 @@ def _read_html(path: Path) -> str:
     except ImportError:
         return re.sub(r"<[^>]+>", "\n", text)
     soup = BeautifulSoup(text, "html.parser")
+    # 真实 HTML5 手册：先剥掉脚本/样式/模板/图标，避免 JS、CSS 文本混进候选
+    # nav/footer 是导航与版权噪音，一并剥掉（article 内的 header 可能是标题，保留）
+    for junk in soup(["script", "style", "noscript", "template", "svg", "nav", "footer"]):
+        junk.decompose()
     # 表格按行拼成 "a | b | c"：中英对照表（帮助手册/数字字典）保住配对关系，
     # 学习页的规则抽取才能逐行配对
     for table in soup.find_all("table"):
