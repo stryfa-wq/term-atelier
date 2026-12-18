@@ -2168,15 +2168,16 @@
     }, '重试失败段');
     // 顶部动作区对齐即时翻译：＋ 新文档 / ⇄ 交换语言 放卡片头，开始翻译与导出留在页面右上
     activeActions().replaceChildren(exportBtn, runBtn);
-    // 与即时翻译同款窗口排版：card-head → agent-topline（语言对 | 模型/范围）→ 正文 → 开关行 → 翻译偏好
+    // 与即时翻译同款窗口排版：card-head → agent-topline（语言对 | 交换/新文档 | 模型/范围，带折叠）→ 正文 → 开关行 → 翻译偏好
     const topCard = el('section', { class: 'card agent-window' },
       el('div', { class: 'card-head' },
         el('div', {}, el('h2', { class: 'card-title' }, '文档翻译'),
-          el('p', { class: 'card-sub' }, '上传或粘贴文档，逐段翻译。')),
-        el('div', { class: 'row row-tight', style: 'min-height:30px;align-items:center' }, newDocBtn, swapBtn)),
+          el('p', { class: 'card-sub' }, '上传或粘贴文档，逐段翻译。'))),
       el('div', { class: 'agent-topline' },
         menu.langGroup,
         menu.foldSum,
+        swapBtn,
+        newDocBtn,
         el('span', { class: 'spacer' }),
         menu.modelRight,
         menu.foldBtn),
@@ -2478,6 +2479,24 @@
     const foldSum = menu.foldSum;
     const foldBtn = menu.foldBtn;
     menu.applyFold();
+    // 会话/语言操作与折叠栏同排（与文档翻译页 02 同步）
+    const newSessionBtn = el('button', {
+      class: 'btn sm ghost', title: '清空当前原文/译文/过程，开始新的翻译会话',
+      onclick: () => {
+        t.text = ''; t.result = null; t.run = null; t.busy = false;
+        clearTranslateSession();
+        state.lastLoadedHistory = null;
+        renderView();
+        toast('已开始新会话');
+      },
+    }, '＋ 新会话');
+    const swapLangBtn = el('button', {
+      class: 'btn sm ghost', title: '交换语言', onclick: () => {
+        const tmp = t.source; t.source = t.target; t.target = tmp;
+        savePref({ source: t.source, target: t.target });
+        t.result = null; saveTranslateSession(); updatePaneFonts(); renderView();
+      },
+    }, '⇄ 交换语言');
 
     const trajectory = el('div', { class: 'trajectory', id: 'trajectory' });
     const answer = el('div', { class: 'agent-answer', id: 'agent-answer' });
@@ -2503,29 +2522,10 @@
     const windowCard = el('section', { class: 'card agent-window' },
       el('div', { class: 'card-head' },
         el('div', {}, el('h2', { class: 'card-title' }, '智能翻译'),
-          el('p', { class: 'card-sub' }, '输入原文，查看检索、起草、校订与守卫过程。')),
-        el('div', { class: 'row row-tight', style: 'min-height:30px;align-items:center' },
-          el('button', {
-            class: 'btn sm ghost', title: '清空当前原文/译文/过程，开始新的翻译会话',
-            onclick: () => {
-              t.text = ''; t.result = null; t.run = null; t.busy = false;
-              clearTranslateSession();
-              state.lastLoadedHistory = null;
-              renderView();
-              toast('已开始新会话');
-            },
-          }, '＋ 新会话'),
-          el('button', {
-            class: 'btn sm ghost', title: '交换语言', onclick: () => {
-              const tmp = t.source; t.source = t.target; t.target = tmp;
-              savePref({ source: t.source, target: t.target });
-              t.result = null; saveTranslateSession(); updatePaneFonts(); renderView();
-            },
-          }, '⇄ 交换语言')
-        )
-      ),
+          el('p', { class: 'card-sub' }, '输入原文，查看检索、起草、校订与守卫过程。'))),
       el('div', { class: 'agent-topline' },
         foldGroup, foldSum,
+        swapLangBtn, newSessionBtn,
         el('span', { class: 'ta-sep' }),
         miniBtn, aaBtn, copySrc, pasteSrc,
         el('span', { class: 'spacer' }),
