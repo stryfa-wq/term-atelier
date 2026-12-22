@@ -36,7 +36,8 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ github.token }}
-        run: >
-          gh release create "${github.ref_name}" dist/TermAtelier.exe
-          --title "术语工坊 ${github.ref_name}"
-          --notes "Windows 独立单文件版：下载 TermAtelier.exe，放入任意文件夹（可选同放 data\ 与 plugins\），双击即用。独立桌面窗口，无需安装 Python。"
+        shell: bash
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/TermAtelier.exe \
+            --title "术语工坊 $GITHUB_REF_NAME" \
+            --notes "Windows 独立单文件版：下载 TermAtelier.exe，放入任意文件夹（可选同放 data\\ 与 plugins\\），双击即用。独立桌面窗口，无需安装 Python。"
