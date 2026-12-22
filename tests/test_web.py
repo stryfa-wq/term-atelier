@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import shutil
+import time
 from pathlib import Path
 
 import pytest
@@ -273,9 +274,9 @@ def test_agent_run_records_history_and_edit_becomes_correction(client: TestClien
         json={"text": "凭证审核失败", "brand": "my_erp", "version": "v8", "deep": False},
     ).json()
     data = client.get(f"/api/agent/runs/{run['run_id']}").json()
-    for _ in range(50):
-        if data["status"] in ("done", "error"):
-            break
+    deadline = time.monotonic() + 30  # 慢 CI 机器上后台线程可能调度慢
+    while data["status"] not in ("done", "error") and time.monotonic() < deadline:
+        time.sleep(0.05)
         data = client.get(f"/api/agent/runs/{run['run_id']}").json()
     assert data["status"] == "done"
     history_id = data["result"]["history_id"]

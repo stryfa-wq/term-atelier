@@ -174,7 +174,8 @@ def test_agent_http_polling_flow(client: TestClient):
     )
     assert started.status_code == 200
     run_id = started.json()["run_id"]
-    deadline = time.monotonic() + 5
+    # 慢 CI 机器（Windows runner）上 mock 运行也可能超过 5 秒：给足时间，断言不变
+    deadline = time.monotonic() + 30
     while time.monotonic() < deadline:
         response = client.get(f"/api/agent/runs/{run_id}")
         assert response.status_code == 200
