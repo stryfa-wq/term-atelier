@@ -44,6 +44,9 @@ function New-Shortcut([string]$path, [string]$target, [string]$argLine, [string]
   $lnk.Arguments = $argLine
   $lnk.WorkingDirectory = $InstallDir
   $lnk.Description = $desc
+  # 快捷方式用应用图标（墨绿「术」），不再显示 pythonw 通用图标
+  $ico = Join-Path $InstallDir "assets\term-atelier.ico"
+  if (Test-Path $ico) { $lnk.IconLocation = $ico }
   $lnk.Save()
 }
 $desktop = [Environment]::GetFolderPath("Desktop")
