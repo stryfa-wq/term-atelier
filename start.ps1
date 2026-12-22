@@ -3,6 +3,6 @@ Set-Location $PSScriptRoot
 if (-not (Test-Path ".venv/Scripts/python.exe")) {
   Write-Host "首次运行：创建虚拟环境并安装依赖..."
   py -m venv .venv
-  .\.venv\Scripts\pip.exe install -e . --quiet
+  .\.venv\Scripts\pip.exe install -e ".[desktop]" --quiet
 }
 .\.venv\Scripts\python.exe launcher.py

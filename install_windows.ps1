@@ -31,7 +31,7 @@ Set-Location $InstallDir
 if (-not (Test-Path ".venv\Scripts\python.exe")) {
   Write-Host "创建虚拟环境并安装依赖（首次约 1-2 分钟，需要已装 Python 3.11+）..."
   py -m venv .venv
-  .\.venv\Scripts\pip.exe install -e . --quiet
+  .\.venv\Scripts\pip.exe install -e ".[desktop]" --quiet
 }
 
 if ($WithExe) { .\build_exe.ps1 }
@@ -52,12 +52,11 @@ New-Item -ItemType Directory -Force -Path $startDir | Out-Null
 
 $pyw = Join-Path $InstallDir ".venv\Scripts\pythonw.exe"
 $py = Join-Path $InstallDir ".venv\Scripts\python.exe"
-New-Shortcut (Join-Path $desktop "术语工坊.lnk") $pyw "launcher.py" "后台启动术语工坊（自动打开浏览器）"
+New-Shortcut (Join-Path $desktop "术语工坊.lnk") $pyw "launcher.py" "启动术语工坊（独立桌面窗口）"
 New-Shortcut (Join-Path $desktop "术语工坊-日志.lnk") $py "launcher.py" "带日志窗口启动术语工坊"
-New-Shortcut (Join-Path $startDir "术语工坊.lnk") $pyw "launcher.py" "后台启动术语工坊（自动打开浏览器）"
+New-Shortcut (Join-Path $startDir "术语工坊.lnk") $pyw "launcher.py" "启动术语工坊（独立桌面窗口）"
 New-Shortcut (Join-Path $startDir "术语工坊-日志.lnk") $py "launcher.py" "带日志窗口启动术语工坊"
 
 Write-Host ""
-Write-Host "完成！桌面已创建「术语工坊」（后台运行、自动开浏览器）和「术语工坊-日志」。"
-Write-Host "后台停止：任务管理器结束 pythonw 进程，或直接重启电脑。"
+Write-Host "完成！桌面已创建「术语工坊」（独立桌面窗口，关窗口即退出）和「术语工坊-日志」。"
 Write-Host "数据在安装目录的 data\ 文件夹；卸载 = 删除 $InstallDir 和快捷方式。"

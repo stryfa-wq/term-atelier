@@ -36,6 +36,7 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8"]
+desktop = ["pywebview>=5.3"]
 
 [project.scripts]
 ta = "term_atelier.cli:main"
