@@ -161,7 +161,8 @@ Windows 推荐 Ollama 或 llama.cpp；需要 vLLM 高并发时在 Linux / WSL2 �
 - **独立桌面窗口（推荐）**：装了桌面组件（`pip install -e ".[desktop]"`，Windows 双击 `start.bat` 已自动包含）后，启动器直接开一个**独立程序窗口**（Windows 用系统自带的 Edge WebView2 渲染，没有浏览器地址栏/标签页，观感与 DeepSeek 等桌面应用一致），关窗口即整个退出。没有该组件或无图形环境时自动回退浏览器；`TA_BROWSER=1` 可强制浏览器模式。
 - **Linux 一键启动**：项目里的 `start.sh`（终端一键起服务+开浏览器）；双击启动做 `术语工坊.desktop`（文件管理器里双击/回车即启动），运行 `./install_linux.sh` 把它加入应用菜单（搜索「术语工坊」），拖到桌面需右键「允许启动」。
 - **Windows 安装到别的盘 + 快捷方式**：项目文件夹里运行 `install_windows.ps1`（默认装到 `D:\TermAtelier`，可 `-InstallDir E:\Apps\TermAtelier` 指定）——复制程序、建虚拟环境装依赖（含桌面窗口组件），并在**桌面和开始菜单**创建「术语工坊」（独立窗口，关窗口即退出）与「术语工坊-日志」两个快捷方式；数据在安装目录 `data\` 下，卸载删目录即可。
-- **Windows 单文件 exe（独立窗口版）**：在 Windows 上运行 `build_exe.ps1`（内部用 PyInstaller + pywebview），产出 `dist\TermAtelier.exe`——双击直接开独立窗口，无控制台。便携用法：新建文件夹放入 `TermAtelier.exe` + `assets\` + `plugins\`（可选）+ `data\`（可选，放已有数据），双击即用——整个工作台连数据可以拷 U 盘带走。exe 需要 Windows 上构建（PyInstaller 不能跨平台交叉编译）。
+- **Windows 单文件 exe（免编译，推荐）**：到仓库 [Releases](https://github.com/stryfa-wq/term-atelier/releases) 下载 `TermAtelier.exe`——GitHub 云端 Windows 机器编译（每次打 tag 自动构建并跑全量测试），双击直接开独立窗口，无控制台，目标电脑不用装 Python。想带已有知识：同文件夹放 `data\`（术语/纠错/历史）与 `plugins\`（可选）；首次启动会在 exe 旁自动创建 `data\`。
+- **Windows 自己构建 exe**：项目文件夹里运行 `build_exe.ps1`（内部用 PyInstaller + pywebview），同样产出 `dist\TermAtelier.exe`。
 
 ## 主题、字体与产品
 
