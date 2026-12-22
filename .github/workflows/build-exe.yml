@@ -1,0 +1,42 @@
+name: Build Windows exe
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install deps
+        run: |
+          python -m pip install -U pip
+          pip install -e ".[desktop]" pyinstaller pytest
+      - name: Tests
+        run: python -m pytest
+      - name: Build exe
+        run: >
+          pyinstaller --onefile --noconsole --name TermAtelier
+          --icon "assets/term-atelier.ico"
+          --add-data "assets;assets"
+          --collect-all term_atelier --collect-all webview launcher.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TermAtelier-windows
+          path: dist/TermAtelier.exe
+      - name: Release on tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release create "${github.ref_name}" dist/TermAtelier.exe
+          --title "术语工坊 ${github.ref_name}"
+          --notes "Windows 独立单文件版：下载 TermAtelier.exe，放入任意文件夹（可选同放 data\ 与 plugins\），双击即用。独立桌面窗口，无需安装 Python。"

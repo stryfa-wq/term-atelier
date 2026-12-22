@@ -63,6 +63,15 @@ def _open_window(icon: Path | None) -> bool:
         return False
 
 
+def _icon_path(base: Path) -> Path | None:
+    # 外部 assets\ 优先；单文件 exe 里 PyInstaller 解包目录 sys._MEIPASS 兜底
+    roots = [base / "assets" / "term-atelier.png"]
+    meipass = getattr(sys, "_MEIPASS", None)
+    if meipass:
+        roots.append(Path(meipass) / "assets" / "term-atelier.png")
+    return next((p for p in roots if p.is_file()), None)
+
+
 def main() -> None:
     if getattr(sys, "frozen", False):
         # PyInstaller exe: keep everything portable next to the executable.
@@ -76,7 +85,7 @@ def main() -> None:
     app = create_app(data_dir, plugins if plugins.is_dir() else None)
 
     force_browser = os.environ.get("TA_BROWSER") == "1"
-    icon = base / "assets" / "term-atelier.png"
+    icon = _icon_path(base)
 
     if not force_browser:
         server = threading.Thread(
@@ -85,7 +94,7 @@ def main() -> None:
             daemon=True,
         )
         server.start()
-        if _wait_ready() and _open_window(icon if icon.is_file() else None):
+        if _wait_ready() and _open_window(icon):
             return  # window closed -> daemon server dies with the process
         print(f"{TITLE}: {URL}  （窗口不可用，已改用浏览器；关闭本窗口即停止服务）")
         webbrowser.open(URL)
